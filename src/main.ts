@@ -8,6 +8,7 @@ const nameInput = $('player-name') as HTMLInputElement;
 const roomInput = $('room-code') as HTMLInputElement;
 const playButton = $('play') as HTMLButtonElement;
 const leaveButton = $('leave') as HTMLButtonElement;
+const cameraButton = $('camera-mode') as HTMLButtonElement;
 const copyButton = $('copy-room') as HTMLButtonElement;
 const toast = $('toast');
 let game: MountainGame | null = null;
@@ -57,6 +58,8 @@ playButton.addEventListener('click', () => {
   });
   game.start();
 });
+
+cameraButton.addEventListener('click', () => game?.toggleCamera());
 
 leaveButton.addEventListener('click', () => {
   game?.dispose();
