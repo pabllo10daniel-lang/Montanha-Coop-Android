@@ -18,7 +18,6 @@ var beacons: Array[Dictionary] = []
 var lit_beacons := 0
 var expedition_started := false
 var elapsed := 0.0
-var victory_shown := false
 var checkpoint := Vector3(0, 2, 12)
 
 func _ready() -> void:
