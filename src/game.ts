@@ -138,6 +138,41 @@ export class MountainGame {
   private buildWorld() {
     const sky = new THREE.Color(0x9fc8d6);
     this.scene.background = sky;
+    // Domo de céu em gradiente: substitui a cor chapada sem custo de pós-processamento.
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(88, 18, 10),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          zenith: { value: new THREE.Color(0x397da2) },
+          horizon: { value: new THREE.Color(0xc5e0df) },
+          haze: { value: new THREE.Color(0xe0d9c4) }
+        },
+        vertexShader: `
+          varying float skyHeight;
+          void main() {
+            vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+            skyHeight = normalize(worldPosition.xyz - cameraPosition).y;
+            gl_Position = projectionMatrix * viewMatrix * worldPosition;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 zenith;
+          uniform vec3 horizon;
+          uniform vec3 haze;
+          varying float skyHeight;
+          void main() {
+            float h = clamp(skyHeight * 0.5 + 0.5, 0.0, 1.0);
+            vec3 color = mix(horizon, zenith, smoothstep(0.18, 0.92, h));
+            color = mix(color, haze, (1.0 - smoothstep(0.02, 0.22, abs(skyHeight))) * 0.22);
+            gl_FragColor = vec4(color, 1.0);
+          }
+        `
+      })
+    );
+    skyDome.renderOrder = -10;
+    this.scene.add(skyDome);
     this.scene.fog = new THREE.FogExp2(0xa9cbd2, 0.0095);
     this.scene.add(new THREE.HemisphereLight(0xd9f2ff, 0x4c5140, 2.0));
     this.sun.position.set(-18, 35, 16);
