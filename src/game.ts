@@ -272,6 +272,33 @@ export class MountainGame {
       this.beacons.push({ position: p.clone(), mesh, light, lit: false, pulse: 0 });
     }
 
+    // Afloramentos rochosos instanciados: silhueta alpina mais natural com poucas draw calls.
+    const outcropGeometry = new THREE.DodecahedronGeometry(1, 0);
+    const outcropMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+    const outcrops = new THREE.InstancedMesh(outcropGeometry, outcropMaterial, 34);
+    const dummy = new THREE.Object3D();
+    const rockLow = new THREE.Color(0x66685f);
+    const rockHigh = new THREE.Color(0xb8c4c0);
+    for (let i = 0; i < 34; i++) {
+      const angle = i * 2.399963;
+      const altitude = 0.8 + ((i * 7) % 17) * 0.88;
+      const coneRadius = THREE.MathUtils.clamp((30.3 - altitude) / 31 * 16, 2.2, 15.5);
+      const radius = coneRadius + 1.0 + (i % 3) * 0.55;
+      const x = Math.cos(angle) * radius;
+      const z = -13 + Math.sin(angle) * radius;
+      const scale = 0.72 + ((i * 11) % 9) * 0.105;
+      dummy.position.set(x, altitude, z);
+      dummy.rotation.set((i % 5) * 0.19, angle, (i % 7) * 0.11);
+      dummy.scale.set(scale * (0.85 + (i % 3) * 0.18), scale * 0.72, scale * (0.9 + (i % 4) * 0.12));
+      dummy.updateMatrix();
+      outcrops.setMatrixAt(i, dummy.matrix);
+      outcrops.setColorAt(i, rockLow.clone().lerp(rockHigh, THREE.MathUtils.clamp((altitude - 8) / 12, 0, 0.8)));
+    }
+    outcrops.instanceMatrix.needsUpdate = true;
+    if (outcrops.instanceColor) outcrops.instanceColor.needsUpdate = true;
+    this.scene.add(outcrops);
+    this.cameraObstacles.push(outcrops);
+
     // A few low-poly pines frame the starting area.
     for (const [x,z] of [[-8,5],[8,4],[-11,-8],[11,-13]] as number[][]) {
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.28,2.2,5), this.material(0x5a4633));
