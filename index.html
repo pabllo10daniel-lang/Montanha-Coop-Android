@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="theme-color" content="#101b1d" />
+    <meta name="description" content="Montanha Coop — escalada cooperativa em primeira pessoa." />
+    <title>Montanha Coop</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="game"></div>
+      <div id="menu" class="panel">
+        <div class="eyebrow">EXPEDIÇÃO COOPERATIVA</div>
+        <h1>MONTANHA<br /><span>COOP</span></h1>
+        <p>Suba. Segure firme. Não deixe ninguém para trás.</p>
+        <label for="player-name">Seu nome</label>
+        <input id="player-name" maxlength="16" value="Escalador" autocomplete="nickname" />
+        <label for="room-code">Código da sala</label>
+        <div class="room-row"><input id="room-code" maxlength="12" value="PICO-01" /><button id="copy-room" type="button">Copiar</button></div>
+        <button id="play" class="primary" type="button">ENTRAR NA EXPEDIÇÃO</button>
+        <small>Até 4 jogadores · PC e Samsung DeX</small>
+      </div>
+      <div id="hud" class="hidden">
+        <div class="hud-top"><div class="room-pill">SALA <b id="hud-room">PICO-01</b></div><div class="connection"><i id="connection-dot"></i><span id="connection-label">Solo</span></div><div class="players" id="players">1 / 4</div></div>
+        <div class="crosshair">+</div>
+        <div class="stamina"><div class="stamina-label"><span>FÔLEGO</span><b id="stamina-value">100%</b></div><div class="stamina-track"><div id="stamina-fill"></div></div></div>
+        <div class="hint" id="hint">WASD mover · Mouse olhar · E agarrar · Espaço saltar</div>
+        <div class="checkpoint" id="checkpoint">BASE DA MONTANHA</div>
+        <button id="leave" type="button">SAIR</button>
+      </div>
+      <div id="toast" class="toast hidden"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
