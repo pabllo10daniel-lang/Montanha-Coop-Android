@@ -15,6 +15,7 @@ var beacons: Array[Dictionary] = []
 var lit_beacons := 0
 var expedition_started := false
 var elapsed := 0.0
+var victory_shown := false
 var checkpoint := Vector3(0, 2, 12)
 
 func _ready() -> void:
@@ -27,12 +28,20 @@ func _process(delta: float) -> void:
 	if not expedition_started or player == null:
 		return
 	elapsed += delta
+	if player.global_position.y < -12.0:
+		player.global_position = checkpoint
+		player.velocity = Vector3.ZERO
+		player.stamina = maxf(35.0, player.stamina - 12.0)
+		toast_label.text = "QUEDA! CHECKPOINT ALCANÇADO — RECUPERE O FÔLEGO"
+		toast_label.visible = true
+		get_tree().create_timer(3.0).timeout.connect(func(): toast_label.visible = false)
 	stamina_bar.value = player.stamina
 	beacon_label.text = "FARÓIS  %d / %d" % [lit_beacons, beacons.size()]
 	for beacon in beacons:
 		if not beacon.lit and player.global_position.distance_to(beacon.position) < 3.1 and player.is_on_floor():
 			_activate_beacon(beacon)
-	if lit_beacons == beacons.size() and player.global_position.z < -68.0 and player.global_position.y > 38.0:
+	if not victory_shown and lit_beacons == beacons.size() and player.global_position.z < -68.0 and player.global_position.y > 38.0:
+		victory_shown = true
 		objective_label.text = "CUME ALCANÇADO — VOCÊS CONSEGUIRAM!"
 		toast_label.text = "EXPEDIÇÃO CONCLUÍDA  •  %.1f MIN" % (elapsed / 60.0)
 		toast_label.visible = true
@@ -341,10 +350,15 @@ func _build_hud() -> void:
 	toast_label.add_theme_font_size_override("font_size", 15)
 	toast_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.58))
 	hud_root.add_child(toast_label)
-	var joystick := Control.new()
-	joystick.set_script(JOYSTICK_SCRIPT)
-	joystick.position = Vector2(22, -190)
-	joystick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	var joystick = JOYSTICK_SCRIPT.new()
+	joystick.anchor_left = 0.0
+	joystick.anchor_right = 0.0
+	joystick.anchor_top = 1.0
+	joystick.anchor_bottom = 1.0
+	joystick.offset_left = 22
+	joystick.offset_top = -184
+	joystick.offset_right = 178
+	joystick.offset_bottom = -28
 	joystick.custom_minimum_size = Vector2(156, 156)
 	joystick.value_changed.connect(player.set_virtual_move)
 	hud_root.add_child(joystick)
