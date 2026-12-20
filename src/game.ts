@@ -728,12 +728,32 @@ export class MountainGame {
       this.position.x = THREE.MathUtils.damp(this.position.x, this.climbWallPoint.x, 12, dt);
       this.position.z = THREE.MathUtils.damp(this.position.z, this.climbWallPoint.z, 12, dt);
 
-      // Climbing uses deliberate inputs: W/S move vertically and A/D traverse the wall.
-      const climbUp = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0) - this.touchMoveY;
-      const climbSide = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0) + this.touchMoveX;
+      // Escalada com apoio validado: o jogador pode contornar a face, mas não
+      // continua avançando lateralmente quando já passou da borda da superfície.
+      const climbUp = THREE.MathUtils.clamp((this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0) - this.touchMoveY, -1, 1);
+      const climbSide = THREE.MathUtils.clamp((this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0) + this.touchMoveX, -1, 1);
       const wallTangent = new THREE.Vector3(-this.climbNormal.z, 0, this.climbNormal.x).normalize();
-      this.position.y += climbUp * 3.0 * dt;
-      this.position.addScaledVector(wallTangent, climbSide * 2.2 * dt);
+      const previousClimbPosition = this.position.clone();
+      this.position.y += climbUp * 2.85 * dt;
+      this.position.addScaledVector(wallTangent, climbSide * 2.05 * dt);
+      this.raycaster.set(this.position, this.climbNormal.clone().negate());
+      this.raycaster.far = 1.85;
+      const supportHit = this.raycaster.intersectObjects(this.climbables, false)[0];
+      if (supportHit) {
+        const supportNormal = supportHit.face
+          ? supportHit.face.normal.clone().transformDirection(supportHit.object.matrixWorld).normalize()
+          : this.climbNormal;
+        const supportBlend = 1 - Math.exp(-12 * dt);
+        this.climbNormal.lerp(supportNormal, supportBlend).normalize();
+        const supportPoint = supportHit.point.clone().addScaledVector(this.climbNormal, 0.62);
+        this.climbWallPoint.lerp(supportPoint, supportBlend);
+        this.position.x = THREE.MathUtils.damp(this.position.x, this.climbWallPoint.x, 14, dt);
+        this.position.z = THREE.MathUtils.damp(this.position.z, this.climbWallPoint.z, 14, dt);
+      } else {
+        // Sem parede alcançável, cancela o passo lateral/vertical em vez de deixar
+        // o personagem "escalar o ar" na quina.
+        this.position.copy(previousClimbPosition);
+      }
       this.velocity.set(0, 0, 0);
       const climbingInput = Math.abs(climbUp) + Math.abs(climbSide);
       this.stamina = Math.max(0, this.stamina - (climbingInput > 0.08 ? 20 : 5) * dt);
