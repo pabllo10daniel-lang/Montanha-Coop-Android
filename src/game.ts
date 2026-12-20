@@ -376,6 +376,7 @@ export class MountainGame {
     stick.addEventListener('pointermove', event => { if (stick.hasPointerCapture(event.pointerId)) updateStick(event); });
     stick.addEventListener('pointerup', resetStick);
     stick.addEventListener('pointercancel', resetStick);
+    stick.addEventListener('lostpointercapture', resetStick);
     const grab = controls.querySelector('.touch-grab') as HTMLButtonElement;
     this.touchGrabButton = grab;
     grab.addEventListener('pointerdown', event => { event.preventDefault(); this.touchGrab = true; grab.setPointerCapture(event.pointerId); });
@@ -622,8 +623,11 @@ export class MountainGame {
     this.raycaster.set(eye, viewDirection);
     this.raycaster.far = 2.15;
     const hit = this.raycaster.intersectObjects(this.climbables, false)[0];
-    const sprinting = (this.touchSprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && !hit;
-    const wantsGrab = this.touchGrab || this.keys.has('KeyE') || ((this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && Boolean(hit));
+    // O botão CORRER do celular precisa continuar funcionando mesmo quando a mira
+    // cruza a encosta agarrável. Só o Shift do teclado vira atalho de agarrar na parede.
+    const keyboardSprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const sprinting = (this.touchSprint || (keyboardSprint && !hit)) && !this.climbing;
+    const wantsGrab = this.touchGrab || this.keys.has('KeyE') || (keyboardSprint && Boolean(hit));
     this.elapsed += dt;
     if (this.jumpQueued) this.jumpBuffer = 0.16;
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
