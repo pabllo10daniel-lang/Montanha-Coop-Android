@@ -72,6 +72,7 @@ export class MountainGame {
   private lookPitchVelocity = 0;
   private windOscillator: OscillatorNode | null = null;
   private windGain: GainNode | null = null;
+  private mantle: { from: THREE.Vector3; to: THREE.Vector3; elapsed: number; duration: number } | null = null;
   private ridgeCollider: THREE.Mesh | null = null;
 
   constructor(options: GameOptions) {
@@ -463,6 +464,24 @@ export class MountainGame {
     }
   }
 
+  private findMantleTarget(hit: THREE.Intersection): THREE.Vector3 | null {
+    const normal = hit.face
+      ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
+      : new THREE.Vector3(0, 0, 1);
+    const feetHeight = this.position.y - 1.7;
+    const probe = hit.point.clone().addScaledVector(normal, -0.55).add(new THREE.Vector3(0, 3.0, 0));
+    this.floorRaycaster.set(probe, new THREE.Vector3(0, -1, 0));
+    this.floorRaycaster.far = 5.2;
+    const top = this.floorRaycaster.intersectObjects(this.walkables, false).find(candidate => {
+      if (!candidate.face) return false;
+      const up = candidate.face.normal.clone().transformDirection(candidate.object.matrixWorld).y;
+      const rise = candidate.point.y - feetHeight;
+      return up > 0.68 && rise > 0.12 && rise < 2.35;
+    });
+    if (!top) return null;
+    return top.point.clone().addScaledVector(normal, 0.58).add(new THREE.Vector3(0, 1.7, 0));
+  }
+
   private update(dt: number) {
     const damping = Math.exp(-13 * dt);
     const appliedLook = 1 - damping;
@@ -502,16 +521,32 @@ export class MountainGame {
     const holdingEdge = wantsGrab || (this.climbing && this.grabGrace > 0 && Boolean(hit));
     const wallJump = this.jumpBuffer > 0 && this.climbing;
     if (wallJump) {
+      const mantleTarget = hit ? this.findMantleTarget(hit) : null;
       this.climbing = false;
-      this.velocity.copy(forward).multiplyScalar(1.1);
-      this.velocity.y = 6.2;
-      this.position.y += 0.28;
       this.stamina = Math.max(0, this.stamina - 9);
       this.jumpBuffer = 0;
-      this.options.onToast('PUXADA! Você venceu a beirada.');
+      if (mantleTarget) {
+        this.mantle = { from: this.position.clone(), to: mantleTarget, elapsed: 0, duration: 0.32 };
+        this.velocity.set(0, 0, 0);
+        this.options.onToast('PUXADA! Subindo pela beirada.');
+      } else {
+        this.velocity.copy(forward).multiplyScalar(1.1);
+        this.velocity.y = 6.2;
+        this.position.y += 0.28;
+        this.options.onToast('IMPULSO! Procure uma beirada acima.');
+      }
     }
 
-    if (holdingEdge && hit && this.stamina > 1 && !this.jumpQueued) {
+    if (this.mantle) {
+      this.mantle.elapsed += dt;
+      const t = THREE.MathUtils.clamp(this.mantle.elapsed / this.mantle.duration, 0, 1);
+      const eased = t * t * (3 - 2 * t);
+      this.position.lerpVectors(this.mantle.from, this.mantle.to, eased);
+      this.velocity.set(0, 0, 0);
+      this.climbing = false;
+      this.grounded = t >= 1;
+      if (t >= 1) this.mantle = null;
+    } else if (holdingEdge && hit && this.stamina > 1 && !this.jumpQueued) {
       if (!this.climbing) { this.options.onToast('AGARRADO! Puxe para cima.'); this.playTone(240, 0.09); }
       this.climbing = true;
       const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate();
