@@ -41,6 +41,9 @@ export class MountainGame {
   private lastMouseX = 0;
   private lastMouseY = 0;
   private dragging = false;
+  private touchMoveX = 0;
+  private touchMoveY = 0;
+  private touchGrab = false;
   private jumpQueued = false;
   private disposed = false;
   private options: GameOptions;
@@ -56,6 +59,7 @@ export class MountainGame {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.options.container.appendChild(this.renderer.domElement);
+    this.createTouchControls();
     this.network = new CoopNetwork({
       room: options.room, name: options.name,
       onPlayers: players => this.updateRemotes(players),
@@ -171,6 +175,42 @@ export class MountainGame {
     this.renderer.setSize(width, height, false);
   };
 
+  private createTouchControls() {
+    const controls = document.createElement('div');
+    controls.className = 'touch-controls';
+    controls.innerHTML = '<div class="touch-stick" aria-label="Movimentação"><div class="touch-stick-knob"></div></div><div class="touch-actions"><button class="touch-grab" type="button">AGARRAR</button><button class="touch-jump" type="button">PULAR</button></div>';
+    this.options.container.appendChild(controls);
+    const stick = controls.querySelector('.touch-stick') as HTMLDivElement;
+    const knob = controls.querySelector('.touch-stick-knob') as HTMLDivElement;
+    const updateStick = (event: PointerEvent) => {
+      const rect = stick.getBoundingClientRect();
+      const radius = rect.width * 0.34;
+      const dx = event.clientX - (rect.left + rect.width / 2);
+      const dy = event.clientY - (rect.top + rect.height / 2);
+      const length = Math.hypot(dx, dy) || 1;
+      const scale = Math.min(1, radius / length);
+      this.touchMoveX = (dx * scale) / radius;
+      this.touchMoveY = (dy * scale) / radius;
+      knob.style.transform = `translate(${this.touchMoveX * radius}px, ${this.touchMoveY * radius}px)`;
+    };
+    const resetStick = () => {
+      this.touchMoveX = 0; this.touchMoveY = 0;
+      knob.style.transform = 'translate(0, 0)';
+    };
+    stick.addEventListener('pointerdown', event => {
+      event.preventDefault(); stick.setPointerCapture(event.pointerId); updateStick(event);
+    });
+    stick.addEventListener('pointermove', event => { if (stick.hasPointerCapture(event.pointerId)) updateStick(event); });
+    stick.addEventListener('pointerup', resetStick);
+    stick.addEventListener('pointercancel', resetStick);
+    const grab = controls.querySelector('.touch-grab') as HTMLButtonElement;
+    grab.addEventListener('pointerdown', event => { event.preventDefault(); this.touchGrab = true; grab.setPointerCapture(event.pointerId); });
+    const releaseGrab = () => { this.touchGrab = false; };
+    grab.addEventListener('pointerup', releaseGrab); grab.addEventListener('pointercancel', releaseGrab); grab.addEventListener('lostpointercapture', releaseGrab);
+    const jump = controls.querySelector('.touch-jump') as HTMLButtonElement;
+    jump.addEventListener('pointerdown', event => { event.preventDefault(); this.jumpQueued = true; });
+  }
+
   private keyDown = (event: KeyboardEvent) => {
     if (['KeyW','KeyA','KeyS','KeyD','Space','KeyE','ShiftLeft','ShiftRight'].includes(event.code)) event.preventDefault();
     this.keys.add(event.code);
@@ -278,6 +318,8 @@ export class MountainGame {
     if (this.keys.has('KeyS')) wish.sub(forward);
     if (this.keys.has('KeyD')) wish.add(right);
     if (this.keys.has('KeyA')) wish.sub(right);
+    wish.addScaledVector(forward, -this.touchMoveY);
+    wish.addScaledVector(right, this.touchMoveX);
     if (wish.lengthSq() > 0) wish.normalize();
 
     const eye = this.position.clone();
@@ -289,7 +331,7 @@ export class MountainGame {
     this.raycaster.set(eye, viewDirection);
     this.raycaster.far = 2.15;
     const hit = this.raycaster.intersectObjects(this.climbables, false)[0];
-    const wantsGrab = this.keys.has('KeyE') || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const wantsGrab = this.touchGrab || this.keys.has('KeyE') || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     const wallJump = this.jumpQueued && this.climbing;
     if (wallJump) {
       this.climbing = false;
