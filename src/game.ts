@@ -49,6 +49,7 @@ export class MountainGame {
   private touchMoveX = 0;
   private touchMoveY = 0;
   private touchGrab = false;
+  private touchSprint = false;
   private jumpQueued = false;
   private disposed = false;
   private options: GameOptions;
@@ -125,7 +126,7 @@ export class MountainGame {
     this.network.start();
     this.startWind();
     this.animate();
-    this.options.onToast('Expedição iniciada. Boa escalada!');
+    this.options.onToast('Expedição iniciada. Segure CORRER para ganhar velocidade; use AGARRAR nas beiradas.');
   }
 
   private material(color: number, roughness = 0.92) {
@@ -323,7 +324,7 @@ export class MountainGame {
   private createTouchControls() {
     const controls = document.createElement('div');
     controls.className = 'touch-controls';
-    controls.innerHTML = '<div class="touch-stick" aria-label="Movimentação"><div class="touch-stick-knob"></div></div><div class="touch-actions"><button class="touch-grab" type="button">AGARRAR</button><button class="touch-jump" type="button">PULAR</button></div>';
+    controls.innerHTML = '<div class="touch-stick" aria-label="Movimentação"><div class="touch-stick-knob"></div></div><div class="touch-actions"><button class="touch-sprint" type="button">CORRER</button><button class="touch-grab" type="button">AGARRAR</button><button class="touch-jump" type="button">PULAR</button></div>';
     this.options.container.appendChild(controls);
     const stick = controls.querySelector('.touch-stick') as HTMLDivElement;
     const knob = controls.querySelector('.touch-stick-knob') as HTMLDivElement;
@@ -353,6 +354,10 @@ export class MountainGame {
     grab.addEventListener('pointerdown', event => { event.preventDefault(); this.touchGrab = true; grab.setPointerCapture(event.pointerId); });
     const releaseGrab = () => { this.touchGrab = false; };
     grab.addEventListener('pointerup', releaseGrab); grab.addEventListener('pointercancel', releaseGrab); grab.addEventListener('lostpointercapture', releaseGrab);
+    const sprint = controls.querySelector('.touch-sprint') as HTMLButtonElement;
+    sprint.addEventListener('pointerdown', event => { event.preventDefault(); this.touchSprint = true; sprint.setPointerCapture(event.pointerId); });
+    const releaseSprint = () => { this.touchSprint = false; };
+    sprint.addEventListener('pointerup', releaseSprint); sprint.addEventListener('pointercancel', releaseSprint); sprint.addEventListener('lostpointercapture', releaseSprint);
     const jump = controls.querySelector('.touch-jump') as HTMLButtonElement;
     jump.addEventListener('pointerdown', event => { event.preventDefault(); this.jumpQueued = true; });
   }
@@ -590,7 +595,7 @@ export class MountainGame {
     this.raycaster.set(eye, viewDirection);
     this.raycaster.far = 2.15;
     const hit = this.raycaster.intersectObjects(this.climbables, false)[0];
-    const sprinting = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && !hit;
+    const sprinting = (this.touchSprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && !hit;
     const wantsGrab = this.touchGrab || this.keys.has('KeyE') || ((this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && Boolean(hit));
     this.elapsed += dt;
     if (this.jumpQueued) this.jumpBuffer = 0.16;
