@@ -624,7 +624,15 @@ export class MountainGame {
     ).normalize();
     this.raycaster.set(eye, viewDirection);
     this.raycaster.far = 2.15;
-    const hit = this.raycaster.intersectObjects(this.climbables, false)[0];
+    let hit = this.raycaster.intersectObjects(this.climbables, false)[0];
+    // Depois de agarrar, a leitura da parede não depende mais da direção da câmera.
+    // Olhar para cima ou para o lado não deve fazer o personagem perder a pegada.
+    if (this.climbing) {
+      this.raycaster.set(this.position, this.climbNormal.clone().negate());
+      this.raycaster.far = 1.8;
+      const wallContact = this.raycaster.intersectObjects(this.climbables, false)[0];
+      if (wallContact) hit = wallContact;
+    }
     // O botão CORRER do celular precisa continuar funcionando mesmo quando a mira
     // cruza a encosta agarrável. Só o Shift do teclado vira atalho de agarrar na parede.
     const keyboardSprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
