@@ -107,6 +107,7 @@ export class MountainGame {
     this.renderer.domElement.addEventListener('touchstart', this.touchStart, { passive: false });
     this.renderer.domElement.addEventListener('touchmove', this.touchMove, { passive: false });
     this.renderer.domElement.addEventListener('touchend', this.touchEnd);
+    this.renderer.domElement.addEventListener('touchcancel', this.touchEnd);
     document.addEventListener('pointerlockchange', this.pointerLockChanged);
   }
 
@@ -826,6 +827,7 @@ export class MountainGame {
     this.renderer.domElement.removeEventListener('touchstart', this.touchStart);
     this.renderer.domElement.removeEventListener('touchmove', this.touchMove);
     this.renderer.domElement.removeEventListener('touchend', this.touchEnd);
+    this.renderer.domElement.removeEventListener('touchcancel', this.touchEnd);
     this.windOscillator?.stop();
     this.audioContext?.close();
     this.renderer.dispose();
