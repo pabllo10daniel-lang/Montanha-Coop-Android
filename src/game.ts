@@ -341,10 +341,12 @@ export class MountainGame {
     const holdInstances = new THREE.InstancedMesh(holdGeometry, holdMaterial, climbingOutcrops.length);
     const holdDummy = new THREE.Object3D();
     for (let i = 0; i < climbingOutcrops.length; i++) {
-      const [x, y, z, sx, sy, sz, rx, ry, rz] = climbingOutcrops[i];
+      const [x, y, z, sx, sy, sz] = climbingOutcrops[i];
+      const holdScale = Math.max(sx, sy, sz);
       holdDummy.position.set(x, y, z);
-      holdDummy.scale.set(sx, sy, sz);
-      holdDummy.rotation.set(rx, ry, rz);
+      // Escala uniforme e sem rotação mantém normais corretas no raycast instanciado.
+      holdDummy.scale.setScalar(holdScale);
+      holdDummy.rotation.set(0, 0, 0);
       holdDummy.updateMatrix();
       holdInstances.setMatrixAt(i, holdDummy.matrix);
       this.solidBounds.push(new THREE.Box3().setFromCenterAndSize(
