@@ -14,7 +14,7 @@ type GameOptions = {
 };
 
 type ClimbSurface = THREE.Mesh & { userData: { climbable?: boolean; checkpoint?: boolean } };
-type StoneBeacon = { position: THREE.Vector3; mesh: THREE.Mesh; light: THREE.PointLight; lit: boolean };
+type StoneBeacon = { position: THREE.Vector3; mesh: THREE.Mesh; light: THREE.PointLight; lit: boolean; pulse: number };
 
 export class MountainGame {
   private scene = new THREE.Scene();
@@ -76,6 +76,7 @@ export class MountainGame {
   private ridgeCollider: THREE.Mesh | null = null;
   private ambientParticles: THREE.Points | null = null;
   private particlePositions: Float32Array | null = null;
+  private cameraShake = 0;
 
   constructor(options: GameOptions) {
     this.options = options;
@@ -267,7 +268,7 @@ export class MountainGame {
       const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 2.7, 6), new THREE.MeshStandardMaterial({ color: 0x514d42, emissive: 0x000000, roughness: 0.75 }));
       mesh.position.copy(p).add(new THREE.Vector3(0, 1.15, 0)); this.scene.add(mesh);
       const light = new THREE.PointLight(0xffc66f, 0, 11, 2); light.position.copy(p).add(new THREE.Vector3(0, 1.8, 0)); this.scene.add(light);
-      this.beacons.push({ position: p.clone(), mesh, light, lit: false });
+      this.beacons.push({ position: p.clone(), mesh, light, lit: false, pulse: 0 });
     }
 
     // A few low-poly pines frame the starting area.
@@ -698,6 +699,7 @@ export class MountainGame {
           this.grounded = true;
           if (fallSpeed > 8.5) {
             this.options.onToast('POUSO PESADO · cuidado com as quedas!');
+            this.cameraShake = Math.min(0.34, 0.12 + fallSpeed * 0.018);
             this.playTone(72, 0.12);
           }
         }
@@ -723,7 +725,9 @@ export class MountainGame {
       if (!beacon.lit && distance < 2.15 && this.grounded) {
         beacon.lit = true;
         (beacon.mesh.material as THREE.MeshStandardMaterial).emissive.setHex(0xffa936);
+        (beacon.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.35;
         beacon.light.intensity = 2.0;
+        beacon.pulse = 1;
         this.stamina = Math.min(100, this.stamina + 38);
         this.checkpoint.copy(beacon.position).add(new THREE.Vector3(0, 1.7, 0));
         const lit = this.beacons.filter(item => item.lit).length;
@@ -772,6 +776,12 @@ export class MountainGame {
       this.localAvatar.rotation.y = this.yaw;
       this.localAvatar.rotation.z = this.fallen ? 1.2 : 0;
     }
+    // Impacto curto de câmera ao aterrissar: comunica peso sem tremer continuamente.
+    if (this.cameraShake > 0) {
+      this.cameraShake = Math.max(0, this.cameraShake - dt * 1.8);
+      this.camera.position.x += Math.sin(this.elapsed * 48) * this.cameraShake * 0.035;
+      this.camera.position.y += Math.abs(Math.cos(this.elapsed * 48)) * this.cameraShake * 0.045;
+    }
     this.options.onStamina(this.stamina);
     const hint = this.climbing ? 'AGARRADO · mova para escalar · PULAR para impulsionar' : this.grabCandidate ? 'BEIRADA AO ALCANCE · AGARRE PARA SEGURAR' : 'WASD mover · Mouse olhar · E agarrar · Espaço saltar';
     if (hint !== this.lastHint) { this.lastHint = hint; this.options.onHint(hint); }
@@ -819,6 +829,13 @@ export class MountainGame {
         limb.rotation.x = swing;
         if (index % 2 === 0) limb.rotation.z = (index < 2 ? -1 : 1) * (climbing ? 0.78 : 0.08) * Math.max(0.15, moving);
       });
+    }
+    // Faróis acesos respiram suavemente; o pulso inicial destaca a ativação do checkpoint.
+    for (const beacon of this.beacons) {
+      if (!beacon.lit) continue;
+      beacon.pulse = Math.max(0, beacon.pulse - dt * 1.7);
+      beacon.light.intensity = 1.55 + Math.sin(this.elapsed * 2.2) * 0.18 + beacon.pulse * 1.25;
+      (beacon.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.9 + beacon.pulse * 1.1;
     }
     if (this.particlePositions && this.ambientParticles) {
       for (let i = 0; i < this.particlePositions.length; i += 3) {
