@@ -440,7 +440,8 @@ export class MountainGame {
     this.raycaster.set(eye, viewDirection);
     this.raycaster.far = 2.15;
     const hit = this.raycaster.intersectObjects(this.climbables, false)[0];
-    const wantsGrab = this.touchGrab || this.keys.has('KeyE') || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const sprinting = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && !hit;
+    const wantsGrab = this.touchGrab || this.keys.has('KeyE') || ((this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && Boolean(hit));
     this.elapsed += dt;
     if (this.jumpQueued) this.jumpBuffer = 0.16;
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
@@ -450,9 +451,12 @@ export class MountainGame {
     const wallJump = this.jumpBuffer > 0 && this.climbing;
     if (wallJump) {
       this.climbing = false;
-      this.velocity.copy(forward).multiplyScalar(3.4);
-      this.velocity.y = 7.0;
-      this.options.onToast('IMPULSO! Você se lançou da parede.');
+      this.velocity.copy(forward).multiplyScalar(1.1);
+      this.velocity.y = 6.2;
+      this.position.y += 0.28;
+      this.stamina = Math.max(0, this.stamina - 9);
+      this.jumpBuffer = 0;
+      this.options.onToast('PUXADA! Você venceu a beirada.');
     }
 
     if (wantsGrab && hit && this.stamina > 1 && !this.jumpQueued) {
@@ -475,9 +479,12 @@ export class MountainGame {
     } else {
       if (this.climbing) this.velocity.y = Math.max(this.velocity.y, 1.6);
       this.climbing = false;
-      this.stamina = Math.min(100, this.stamina + 13 * dt);
+      const movingFast = wish.lengthSq() > 0.02 && sprinting;
+      if (movingFast) this.stamina = Math.max(0, this.stamina - 12 * dt);
+      else if (this.grounded || this.beacons.some(beacon => this.position.distanceTo(beacon.position) < 3.2)) this.stamina = Math.min(100, this.stamina + 18 * dt);
+      else this.stamina = Math.min(100, this.stamina + 5 * dt);
       if (!wallJump) {
-        const speed = this.keys.has('ShiftLeft') ? 7.4 : 5.2;
+        const speed = sprinting && this.stamina > 5 ? 7.2 : 5.2;
         this.velocity.x = THREE.MathUtils.damp(this.velocity.x, wish.x * speed, 9, dt);
         this.velocity.z = THREE.MathUtils.damp(this.velocity.z, wish.z * speed, 9, dt);
         if (this.jumpBuffer > 0 && (this.grounded || this.coyoteTimer > 0)) {
