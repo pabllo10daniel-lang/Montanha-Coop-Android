@@ -16,6 +16,7 @@ var virtual_move := Vector2.ZERO
 var camera_pivot: Node3D
 var spring_arm: SpringArm3D
 var camera: Camera3D
+var first_person := false
 var body_visual: Node3D
 var left_arm: MeshInstance3D
 var right_arm: MeshInstance3D
@@ -76,7 +77,7 @@ func _build_character() -> void:
 
 func _build_camera() -> void:
 	camera_pivot = Node3D.new()
-	camera_pivot.position = Vector3(0, 1.38, 0)
+	camera_pivot.position = Vector3(0, 1.52, 0)
 	add_child(camera_pivot)
 	spring_arm = SpringArm3D.new()
 	spring_arm.spring_length = 5.2
@@ -87,6 +88,12 @@ func _build_camera() -> void:
 	camera.fov = 76.0
 	camera.current = true
 	spring_arm.add_child(camera)
+
+func toggle_camera_mode() -> void:
+	first_person = not first_person
+	spring_arm.spring_length = 0.08 if first_person else 5.2
+	camera_pivot.position.y = 1.62 if first_person else 1.38
+	body_visual.visible = not first_person
 
 func _material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
