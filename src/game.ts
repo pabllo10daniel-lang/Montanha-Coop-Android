@@ -722,12 +722,26 @@ export class MountainGame {
       const cameraOffset = desired.clone().sub(target);
       const cameraDistance = cameraOffset.length();
       cameraOffset.normalize();
-      this.raycaster.set(target, cameraOffset);
-      this.raycaster.far = cameraDistance;
-      const obstruction = this.raycaster.intersectObjects(this.cameraObstacles, false)[0];
-      const safeDistance = obstruction ? Math.max(0.65, obstruction.distance - 0.28) : cameraDistance;
+      // Quatro raios curtos em torno do eixo central aproximam o volume da câmera
+      // e evitam que a visão atravesse quinas ou paredes em terceira pessoa.
+      const cameraRight = new THREE.Vector3().crossVectors(cameraOffset, new THREE.Vector3(0, 1, 0)).normalize();
+      const cameraUp = new THREE.Vector3().crossVectors(cameraRight, cameraOffset).normalize();
+      const probeOffsets = [
+        new THREE.Vector3(),
+        cameraRight.clone().multiplyScalar(0.22),
+        cameraRight.clone().multiplyScalar(-0.22),
+        cameraUp.clone().multiplyScalar(0.18)
+      ];
+      let safeDistance = cameraDistance;
+      for (const offset of probeOffsets) {
+        this.raycaster.set(target.clone().add(offset), cameraOffset);
+        this.raycaster.far = cameraDistance;
+        const obstruction = this.raycaster.intersectObjects(this.cameraObstacles, false)[0];
+        if (obstruction) safeDistance = Math.min(safeDistance, obstruction.distance - 0.32);
+      }
+      safeDistance = THREE.MathUtils.clamp(safeDistance, 0.72, cameraDistance);
       const cameraPosition = target.clone().addScaledVector(cameraOffset, safeDistance);
-      this.camera.position.lerp(cameraPosition, Math.min(1, dt * 12));
+      this.camera.position.lerp(cameraPosition, Math.min(1, dt * 16));
       this.camera.lookAt(target);
       this.localAvatar.position.set(this.position.x, this.position.y - 1.7, this.position.z);
       this.localAvatar.rotation.y = this.yaw;
