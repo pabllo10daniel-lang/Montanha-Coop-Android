@@ -356,14 +356,22 @@ func _build_climbing_wall() -> void:
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var x := side * (1.15 + float((i * 7) % 5) * 1.05)
 		var y := base_y + 1.0 + float(i) * 0.66
-		var hold := MeshInstance3D.new()
+		var hold_body := StaticBody3D.new()
+		hold_body.name = "Agarra %02d" % i
+		hold_body.position = Vector3(x, y, wall_z + 1.12)
+		hold_body.rotation.z = float((i % 4) - 2) * 0.09
 		var grip := BoxMesh.new()
 		grip.size = Vector3(0.58 + float(i % 3) * 0.12, 0.22, 0.38)
+		var hold := MeshInstance3D.new()
 		hold.mesh = grip
-		hold.position = Vector3(x, y, wall_z + 1.12)
-		hold.rotation.z = float((i % 4) - 2) * 0.09
 		hold.material_override = _material(hold_colors[i % hold_colors.size()])
-		add_child(hold)
+		hold_body.add_child(hold)
+		var grip_collision := CollisionShape3D.new()
+		var grip_shape := BoxShape3D.new()
+		grip_shape.size = grip.size
+		grip_collision.shape = grip_shape
+		hold_body.add_child(grip_collision)
+		add_child(hold_body)
 	for crack_index in range(7):
 		var crack := MeshInstance3D.new()
 		var strip := BoxMesh.new()
