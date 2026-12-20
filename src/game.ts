@@ -9,9 +9,12 @@ type GameOptions = {
   onCheckpoint: (message: string) => void;
   onToast: (message: string) => void;
   onCameraMode: (mode: 'first' | 'third') => void;
+  onBeacon: (lit: number, total: number) => void;
+  onVictory: (seconds: number) => void;
 };
 
 type ClimbSurface = THREE.Mesh & { userData: { climbable?: boolean; checkpoint?: boolean } };
+type StoneBeacon = { position: THREE.Vector3; mesh: THREE.Mesh; light: THREE.PointLight; lit: boolean };
 
 export class MountainGame {
   private scene = new THREE.Scene();
@@ -53,6 +56,16 @@ export class MountainGame {
   private sun = new THREE.DirectionalLight(0xffe5b5, 2.2);
   private cameraMode: 'first' | 'third' = 'first';
   private localAvatar = new THREE.Group();
+  private beacons: StoneBeacon[] = [];
+  private jumpBuffer = 0;
+  private coyoteTimer = 0;
+  private grabCandidate = false;
+  private elapsed = 0;
+  private won = false;
+  private touchLookId: number | null = null;
+  private audioContext: AudioContext | null = null;
+  private muted = false;
+  private lastStepSound = 0;
 
   constructor(options: GameOptions) {
     this.options = options;
@@ -154,14 +167,22 @@ export class MountainGame {
     this.addBlock(0, 18.2, -26.4, 8.5, 0.7, 5.0, 0xd1c7aa);
     this.addBlock(0, 19.0, -28.8, 5.2, 0.35, 1.2, 0x7e9b75);
 
-    // Checkpoint platform and beacon.
-    const checkpoint = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 0.45, 12), this.material(0x6f9474));
-    checkpoint.position.set(0, 8.6, -9.7); this.scene.add(checkpoint);
-    this.walkables.push(checkpoint);
-    this.cameraObstacles.push(checkpoint);
-    checkpoint.userData.checkpoint = true;
-    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 8), new THREE.MeshBasicMaterial({ color: 0xffd36b }));
-    beacon.position.set(0, 10.5, -9.7); this.scene.add(beacon);
+    // Faróis de Pedra: cada um é um marco de progressão e ponto de recuperação.
+    const beaconSites = [
+      new THREE.Vector3(0, 8.9, -9.7),
+      new THREE.Vector3(2.0, 15.0, -20.0),
+      new THREE.Vector3(0, 19.0, -28.2)
+    ];
+    for (let i = 0; i < beaconSites.length; i++) {
+      const p = beaconSites[i];
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.6, 0.42, 8), this.material(0x657b70));
+      plinth.position.set(p.x, p.y - 0.35, p.z); this.scene.add(plinth);
+      this.walkables.push(plinth); this.cameraObstacles.push(plinth);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 2.7, 6), new THREE.MeshStandardMaterial({ color: 0x514d42, emissive: 0x000000, roughness: 0.75 }));
+      mesh.position.copy(p).add(new THREE.Vector3(0, 1.15, 0)); this.scene.add(mesh);
+      const light = new THREE.PointLight(0xffc66f, 0, 11, 2); light.position.copy(p).add(new THREE.Vector3(0, 1.8, 0)); this.scene.add(light);
+      this.beacons.push({ position: p.clone(), mesh, light, lit: false });
+    }
 
     // A few low-poly pines frame the starting area.
     for (const [x,z] of [[-8,5],[8,4],[-11,-8],[11,-13]] as number[][]) {
@@ -275,20 +296,48 @@ export class MountainGame {
     }
   };
   private touchStart = (event: TouchEvent) => {
-    if (event.touches.length) { this.dragging = true; this.lastMouseX = event.touches[0].clientX; this.lastMouseY = event.touches[0].clientY; }
+    const touch = Array.from(event.changedTouches).find(t => t.clientX >= window.innerWidth * 0.42);
+    if (!touch || this.touchLookId !== null) return;
+    event.preventDefault(); this.touchLookId = touch.identifier; this.dragging = true;
+    this.lastMouseX = touch.clientX; this.lastMouseY = touch.clientY;
   };
   private touchMove = (event: TouchEvent) => {
-    if (!this.dragging || !event.touches.length) return;
+    if (this.touchLookId === null) return;
+    const touch = Array.from(event.changedTouches).find(t => t.identifier === this.touchLookId);
+    if (!touch) return;
     event.preventDefault();
-    const touch = event.touches[0];
     this.look(touch.clientX - this.lastMouseX, touch.clientY - this.lastMouseY);
     this.lastMouseX = touch.clientX; this.lastMouseY = touch.clientY;
   };
-  private touchEnd = () => { this.dragging = false; };
+  private touchEnd = (event: TouchEvent) => {
+    if (Array.from(event.changedTouches).some(t => t.identifier === this.touchLookId)) {
+      this.touchLookId = null; this.dragging = false;
+    }
+  };
   private look(dx: number, dy: number) {
     this.yaw -= dx * 0.0022;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0020, -1.48, 1.48);
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0020, -1.28, 1.28);
   }
+
+  private playTone(frequency: number, duration: number) {
+    if (this.muted) return;
+    try {
+      const AudioCtor = window.AudioContext;
+      if (!AudioCtor) return;
+      this.audioContext ??= new AudioCtor();
+      if (this.audioContext.state === 'suspended') void this.audioContext.resume();
+      const oscillator = this.audioContext.createOscillator();
+      const gain = this.audioContext.createGain();
+      oscillator.type = 'sine'; oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, this.audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.07, this.audioContext.currentTime + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, this.audioContext.currentTime + duration);
+      oscillator.connect(gain); gain.connect(this.audioContext.destination);
+      oscillator.start(); oscillator.stop(this.audioContext.currentTime + duration);
+    } catch { /* áudio é opcional; falha não pode interromper a partida */ }
+  }
+
+  setMuted(value: boolean) { this.muted = value; }
 
   private updateRemotes(players: PlayerState[]) {
     const ids = new Set(players.map(player => player.id));
@@ -392,7 +441,13 @@ export class MountainGame {
     this.raycaster.far = 2.15;
     const hit = this.raycaster.intersectObjects(this.climbables, false)[0];
     const wantsGrab = this.touchGrab || this.keys.has('KeyE') || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    const wallJump = this.jumpQueued && this.climbing;
+    this.elapsed += dt;
+    if (this.jumpQueued) this.jumpBuffer = 0.16;
+    else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
+    if (this.grounded) this.coyoteTimer = 0.13;
+    else this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+    this.grabCandidate = Boolean(hit && hit.distance < 2.0);
+    const wallJump = this.jumpBuffer > 0 && this.climbing;
     if (wallJump) {
       this.climbing = false;
       this.velocity.copy(forward).multiplyScalar(3.4);
@@ -425,9 +480,9 @@ export class MountainGame {
         const speed = this.keys.has('ShiftLeft') ? 7.4 : 5.2;
         this.velocity.x = THREE.MathUtils.damp(this.velocity.x, wish.x * speed, 9, dt);
         this.velocity.z = THREE.MathUtils.damp(this.velocity.z, wish.z * speed, 9, dt);
-        if (this.jumpQueued && this.grounded) {
+        if (this.jumpBuffer > 0 && (this.grounded || this.coyoteTimer > 0)) {
           this.velocity.y = 7.4;
-          this.grounded = false;
+          this.grounded = false; this.coyoteTimer = 0; this.jumpBuffer = 0;
         }
       }
       this.velocity.y -= 18 * dt;
@@ -463,17 +518,24 @@ export class MountainGame {
       }
     }
 
-    const checkpointDistance = Math.hypot(this.position.x, this.position.z + 9.7);
-    if (!this.checkpointReached && this.grounded && checkpointDistance < 3.0 && this.position.y > 9.0) {
-      this.checkpointReached = true;
-      this.checkpoint.set(0, 10.3, -9.7);
-      this.options.onCheckpoint('CHECKPOINT 01 · MEIO DA MONTANHA');
-      this.options.onToast('Checkpoint ativado!');
+    for (const beacon of this.beacons) {
+      const distance = this.position.distanceTo(beacon.position);
+      if (!beacon.lit && distance < 2.15 && this.grounded) {
+        beacon.lit = true;
+        (beacon.mesh.material as THREE.MeshStandardMaterial).emissive.setHex(0xffa936);
+        beacon.light.intensity = 2.0;
+        this.stamina = Math.min(100, this.stamina + 38);
+        this.checkpoint.copy(beacon.position).add(new THREE.Vector3(0, 1.7, 0));
+        const lit = this.beacons.filter(item => item.lit).length;
+        this.options.onBeacon(lit, this.beacons.length);
+        this.options.onCheckpoint(`FAROL ${String(lit).padStart(2,'0')} ACESO · PRÓXIMA TRILHA ILUMINADA`);
+        this.options.onToast('FAROL DE PEDRA ACESO · +FÔLEGO');
+        this.playTone(520, 0.22);
+      }
     }
-    if (!this.summitReached && this.grounded && this.position.y > 19.5 && this.position.z < -25 && Math.abs(this.position.x) < 3.5) {
-      this.summitReached = true;
-      this.options.onCheckpoint('CUME ALCANÇADO · EXPEDIÇÃO CONCLUÍDA');
-      this.options.onToast('VOCÊ CHEGOU AO CUME! Expedição concluída.');
+    if (!this.won && this.beacons.every(beacon => beacon.lit) && this.grounded && this.position.y > 19.5 && this.position.z < -25 && Math.abs(this.position.x) < 3.5) {
+      this.won = true; this.options.onVictory(this.elapsed);
+      this.options.onToast('ECO DO PICO · EXPEDIÇÃO CONCLUÍDA!');
     }
     if (this.cameraMode === 'first') {
       this.camera.position.copy(this.position);
@@ -497,7 +559,7 @@ export class MountainGame {
       this.localAvatar.rotation.z = this.fallen ? 1.2 : 0;
     }
     this.options.onStamina(this.stamina);
-    const hint = this.climbing ? 'AGARRADO · W para subir · solte E para descansar' : hit ? 'E / SHIFT para agarrar a parede' : 'WASD mover · Mouse olhar · E agarrar · Espaço saltar';
+    const hint = this.climbing ? 'AGARRADO · mova para escalar · PULAR para impulsionar' : this.grabCandidate ? 'BEIRADA AO ALCANCE · AGARRE PARA SEGURAR' : 'WASD mover · Mouse olhar · E agarrar · Espaço saltar';
     if (hint !== this.lastHint) { this.lastHint = hint; this.options.onHint(hint); }
 
     this.network.update({
@@ -562,6 +624,7 @@ export class MountainGame {
     this.renderer.domElement.removeEventListener('touchstart', this.touchStart);
     this.renderer.domElement.removeEventListener('touchmove', this.touchMove);
     this.renderer.domElement.removeEventListener('touchend', this.touchEnd);
+    this.audioContext?.close();
     this.renderer.dispose();
     this.options.container.innerHTML = '';
   }
