@@ -89,6 +89,8 @@ export class MountainGame {
   private fpsElapsed = 0;
   private fpsVisible = false;
   private fpsWidget: HTMLButtonElement | null = null;
+  private windWarningCooldown = 0;
+  private lastWindSide = 1;
 
   constructor(options: GameOptions) {
     this.options = options;
@@ -752,6 +754,24 @@ export class MountainGame {
     const sprinting = (this.touchSprint || (keyboardSprint && !hit)) && !this.climbing;
     const wantsGrab = this.touchGrab || this.keys.has('KeyE') || (keyboardSprint && Boolean(hit));
     this.elapsed += dt;
+    // SETOR 3 — rajadas de vento na cornija. A direção alterna e a força
+    // cresce/recua em ondas previsíveis para o jogador poder antecipar o salto.
+    this.windWarningCooldown = Math.max(0, this.windWarningCooldown - dt);
+    const inWindCorridor = this.position.z < -22.0 && this.position.z > -27.8
+      && this.position.y > 15.0 && this.position.y < 20.2;
+    const windWave = inWindCorridor ? Math.max(0, Math.sin(this.elapsed * 1.35 + 0.4)) : 0;
+    const windStrength = windWave * windWave;
+    if (inWindCorridor && windStrength > 0.68 && this.windWarningCooldown <= 0) {
+      this.lastWindSide = Math.sin(this.elapsed * 0.34) >= 0 ? 1 : -1;
+      this.windWarningCooldown = 3.8;
+      this.options.onToast(this.lastWindSide > 0 ? 'RAJADA LATERAL · firme-se à direita!' : 'RAJADA LATERAL · firme-se à esquerda!');
+      this.playTone(145, 0.11);
+    }
+    if (inWindCorridor && !this.climbing && !this.mantle && !this.fallen) {
+      // Empurrão lateral limitado: cria risco real sem roubar o controle do jogador.
+      this.velocity.x += this.lastWindSide * windStrength * 2.15 * dt;
+      this.velocity.x = THREE.MathUtils.clamp(this.velocity.x, -7.2, 7.2);
+    }
     if (this.jumpQueued) this.jumpBuffer = 0.16;
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     if (this.grounded) this.coyoteTimer = 0.13;
