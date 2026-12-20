@@ -83,3 +83,13 @@ Physics are intentionally lightweight and arcade-like rather than a full rigid-b
 - [ ] Open a second tab with the same room code; verify both players appear.
 - [ ] Connect a PC browser to the deployed client and WebSocket server.
 - [ ] On a phone touchscreen, verify the virtual joystick, grab and jump buttons.
+
+## ECO DO PICO
+
+A expedição agora tem três Faróis de Pedra ao longo da rota. Acenda cada farol ao chegar à sua plataforma: ele salva o checkpoint, recupera fôlego e ilumina a trilha seguinte. Acenda os três e alcance o cume para concluir a expedição. O cronômetro registra o tempo da tentativa e a tela de vitória permite reiniciar rapidamente.
+
+### Controles e acessibilidade
+- **Touch:** joystick no canto inferior esquerdo; arraste a metade direita da tela para olhar; AGARRAR e PULAR ficam separados no canto inferior direito.
+- **Mouse:** arraste com o botão direito para olhar ou clique para Pointer Lock; WASD move, E agarra e Espaço pula. V alterna a câmera.
+- O botão ÁUDIO liga/desliga os efeitos procedurais. O áudio é sintetizado localmente e não baixa arquivos.
+- O jogo usa geometria low-poly, sem sombras dinâmicas, e fontes do sistema para reduzir custo de renderização e requisições externas.
