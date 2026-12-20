@@ -22,7 +22,7 @@ export class MountainGame {
   private climbables: ClimbSurface[] = [];
   private walkables: THREE.Object3D[] = [];
   private floorRaycaster = new THREE.Raycaster();
-  private remotes = new Map<string, { root: THREE.Group; target: THREE.Vector3; yaw: number; name: THREE.Sprite }>();
+  private remotes = new Map<string, { root: THREE.Group; target: THREE.Vector3; yaw: number; name: THREE.Sprite; limbs: THREE.Mesh[] }>();
   private network: CoopNetwork;
   private position = new THREE.Vector3(0, 1.7, 9);
   private velocity = new THREE.Vector3();
@@ -222,6 +222,15 @@ export class MountainGame {
         head.position.y = 1.48; root.add(head);
         const pack = new THREE.Mesh(new THREE.BoxGeometry(0.48,0.58,0.25), this.material(0x3e6270));
         pack.position.set(0,0.9,-0.28); root.add(pack);
+        const limbMaterial = this.material(0xd78a59);
+        const pantsMaterial = this.material(0x354d55);
+        const limbs: THREE.Mesh[] = [];
+        for (const side of [-1, 1]) {
+          const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.48, 2, 5), limbMaterial);
+          arm.position.set(side * 0.39, 0.98, 0); arm.rotation.z = side * -0.18; root.add(arm); limbs.push(arm);
+          const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.48, 2, 5), pantsMaterial);
+          leg.position.set(side * 0.16, 0.30, 0); root.add(leg); limbs.push(leg);
+        }
         const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 64;
         const ctx = canvas.getContext('2d')!; ctx.fillStyle = '#102326'; ctx.fillRect(0,0,256,64);
         ctx.fillStyle = '#ffffff'; ctx.font = 'bold 30px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(player.name.slice(0,16),128,42);
@@ -229,7 +238,7 @@ export class MountainGame {
         const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true }));
         label.scale.set(2.5,0.62,1);
         this.scene.add(root,label);
-        remote = { root, target: new THREE.Vector3(), yaw: player.yaw, name: label };
+        remote = { root, target: new THREE.Vector3(), yaw: player.yaw, name: label, limbs };
         this.remotes.set(player.id, remote);
       }
       remote.target.set(player.x, player.y - 1.7, player.z);
@@ -339,8 +348,15 @@ export class MountainGame {
       remote.root.position.lerp(remote.target, Math.min(1, dt * 12));
       remote.root.rotation.y = remote.yaw;
       remote.name.position.copy(remote.root.position).add(new THREE.Vector3(0,2.15,0));
-      const wobble = remote.root.userData.climbing ? Math.sin(performance.now() * 0.012) * 0.12 : 0;
-      remote.root.rotation.z = remote.root.userData.fallen ? 1.2 : wobble;
+      const motion = performance.now() * 0.009 + remote.yaw;
+      const wobble = remote.root.userData.climbing ? Math.sin(motion * 1.7) * 0.12 : 0;
+      remote.root.rotation.z = remote.root.userData.fallen ? 1.35 : wobble;
+      const stride = remote.root.userData.climbing ? 0.72 : 0.38;
+      remote.limbs.forEach((limb, index) => {
+        const swing = Math.sin(motion + (index % 2 ? Math.PI : 0)) * stride;
+        limb.rotation.x = swing;
+        if (index % 2 === 0) limb.rotation.z = (index < 2 ? -1 : 1) * (remote.root.userData.climbing ? 0.8 : 0.08);
+      });
     }
     this.renderer.render(this.scene, this.camera);
   };
