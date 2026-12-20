@@ -189,6 +189,7 @@ export class MountainGame {
       const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.6, 0.42, 8), this.material(0x657b70));
       plinth.position.set(p.x, p.y - 0.35, p.z); this.scene.add(plinth);
       this.walkables.push(plinth); this.cameraObstacles.push(plinth);
+      this.solidBounds.push(new THREE.Box3().setFromObject(plinth));
       const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 2.7, 6), new THREE.MeshStandardMaterial({ color: 0x514d42, emissive: 0x000000, roughness: 0.75 }));
       mesh.position.copy(p).add(new THREE.Vector3(0, 1.15, 0)); this.scene.add(mesh);
       const light = new THREE.PointLight(0xffc66f, 0, 11, 2); light.position.copy(p).add(new THREE.Vector3(0, 1.8, 0)); this.scene.add(light);
