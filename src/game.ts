@@ -650,7 +650,10 @@ export class MountainGame {
         this.velocity.x = THREE.MathUtils.damp(this.velocity.x, wish.x * speed, 9, dt);
         this.velocity.z = THREE.MathUtils.damp(this.velocity.z, wish.z * speed, 9, dt);
         if (this.jumpBuffer > 0 && (this.grounded || this.coyoteTimer > 0)) {
-          this.velocity.y = 7.4;
+          // Saltos normais têm custo leve; o jogador ainda consegue escapar com pouco fôlego.
+          const jumpPower = this.stamina >= 8 ? 7.4 : 6.1;
+          this.stamina = Math.max(0, this.stamina - 8);
+          this.velocity.y = jumpPower;
           this.grounded = false; this.coyoteTimer = 0; this.jumpBuffer = 0;
         }
       }
