@@ -20,6 +20,8 @@ export class MountainGame {
   private keys = new Set<string>();
   private raycaster = new THREE.Raycaster();
   private climbables: ClimbSurface[] = [];
+  private walkables: THREE.Object3D[] = [];
+  private floorRaycaster = new THREE.Raycaster();
   private remotes = new Map<string, { root: THREE.Group; target: THREE.Vector3; yaw: number; name: THREE.Sprite }>();
   private network: CoopNetwork;
   private position = new THREE.Vector3(0, 1.7, 9);
@@ -91,7 +93,7 @@ export class MountainGame {
     mesh.castShadow = false; mesh.receiveShadow = false;
     mesh.userData.climbable = climbable;
     this.scene.add(mesh);
-    if (climbable) this.climbables.push(mesh as ClimbSurface);
+    if (climbable) { this.climbables.push(mesh as ClimbSurface); this.walkables.push(mesh); }
     return mesh;
   }
 
@@ -136,6 +138,7 @@ export class MountainGame {
     // Checkpoint platform and beacon.
     const checkpoint = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 0.45, 12), this.material(0x6f9474));
     checkpoint.position.set(0, 8.6, -9.7); this.scene.add(checkpoint);
+    this.walkables.push(checkpoint);
     checkpoint.userData.checkpoint = true;
     const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 8), new THREE.MeshBasicMaterial({ color: 0xffd36b }));
     beacon.position.set(0, 10.5, -9.7); this.scene.add(beacon);
@@ -251,7 +254,15 @@ export class MountainGame {
     this.raycaster.far = 2.15;
     const hit = this.raycaster.intersectObjects(this.climbables, false)[0];
     const wantsGrab = this.keys.has('KeyE') || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    if (wantsGrab && hit && this.stamina > 1) {
+    const wallJump = this.jumpQueued && this.climbing;
+    if (wallJump) {
+      this.climbing = false;
+      this.velocity.copy(forward).multiplyScalar(3.4);
+      this.velocity.y = 7.0;
+      this.options.onToast('IMPULSO! Você se lançou da parede.');
+    }
+
+    if (wantsGrab && hit && this.stamina > 1 && !this.jumpQueued) {
       if (!this.climbing) this.options.onToast('AGARRADO! Puxe para cima.');
       this.climbing = true;
       const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate();
@@ -265,12 +276,26 @@ export class MountainGame {
       if (this.climbing) this.velocity.y = Math.max(this.velocity.y, 1.6);
       this.climbing = false;
       this.stamina = Math.min(100, this.stamina + 13 * dt);
-      const speed = this.keys.has('ShiftLeft') ? 7.4 : 5.2;
-      this.velocity.x = THREE.MathUtils.damp(this.velocity.x, wish.x * speed, 9, dt);
-      this.velocity.z = THREE.MathUtils.damp(this.velocity.z, wish.z * speed, 9, dt);
+      if (!wallJump) {
+        const speed = this.keys.has('ShiftLeft') ? 7.4 : 5.2;
+        this.velocity.x = THREE.MathUtils.damp(this.velocity.x, wish.x * speed, 9, dt);
+        this.velocity.z = THREE.MathUtils.damp(this.velocity.z, wish.z * speed, 9, dt);
+        if (this.jumpQueued && this.position.y < 2.15) this.velocity.y = 7.4;
+      }
       this.velocity.y -= 18 * dt;
-      if (this.jumpQueued && this.position.y < 2.15) this.velocity.y = 7.4;
       this.position.addScaledVector(this.velocity, dt);
+
+      // Land on the top faces of ledges and checkpoint platforms; falling off still matters.
+      if (this.velocity.y <= 0) {
+        this.floorRaycaster.set(this.position, new THREE.Vector3(0, -1, 0));
+        this.floorRaycaster.far = 2.05;
+        const floorHit = this.floorRaycaster.intersectObjects(this.walkables, false)
+          .find(candidate => candidate.face && candidate.face.normal.clone().transformDirection(candidate.object.matrixWorld).y > 0.65);
+        if (floorHit && this.position.y - floorHit.point.y <= 2.0) {
+          this.position.y = floorHit.point.y + 1.7;
+          this.velocity.y = 0;
+        }
+      }
     }
 
     this.jumpQueued = false;
