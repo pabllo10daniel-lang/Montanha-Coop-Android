@@ -24,6 +24,8 @@ Terminal 2 — multiplayer server:
 npm run server
 ```
 
+Run the automated room-capacity and room-isolation checks with `npm run test:server`.
+
 The local client automatically connects to `ws://localhost:2567`. Open another browser tab or a PC on the same network and use the same room code.
 
 ## Controls
@@ -34,13 +36,13 @@ The local client automatically connects to `ws://localhost:2567`. Open another b
 - E or Shift: grab a climbable surface (hold)
 - W while holding: climb
 - Space: jump / push away from a wall
-- Touch drag: camera look fallback on touch screens
+- Touch screens: left virtual joystick to move, right-side buttons to grab and jump, drag the open screen area to look around
 
 ## Multiplayer deployment
 
 The static web client and WebSocket server are separate services.
 
-1. Deploy this repository's Node service to a host that supports long-lived WebSocket connections (the included `render.yaml` configures Render). The server exposes `/health` for provider health checks and accepts WebSocket upgrades on the same port. Set the start command to `npm run server` and expose the assigned port through the `PORT` environment variable.
+1. Deploy the multiplayer service using the repository's Render Blueprint. [Deploy Montanha Coop server to Render](https://render.com/deploy?repo=https://github.com/pabllo10daniel-lang/Montanha-Coop-Android). The included `render.yaml` configures the Node service, `/health` check and WebSocket support. Approve the repository connection and wait for Render to provide its public `onrender.com` address.
 2. In the browser client, add the WebSocket endpoint as a query parameter: `?server=wss://YOUR-WEBSOCKET-HOST`.
 3. Share the same client URL and room code with friends. The server limits each room to four players.
 
@@ -61,7 +63,7 @@ npm run build
 npm run preview
 ```
 
-The included Web Build workflow runs TypeScript checking and Vite production build on pushes and pull requests. GitHub Pages serves the static client only; it does not host the WebSocket server.
+The included Web Build workflow runs TypeScript checking, Vite production build, multiplayer integration tests (four-player room limit and room isolation), server syntax validation and a health-endpoint smoke test on pushes and pull requests. GitHub Pages serves the static client only; it does not host the WebSocket server.
 
 ## Current prototype scope
 
@@ -79,3 +81,4 @@ Physics are intentionally lightweight and arcade-like rather than a full rigid-b
 - [ ] Reach the middle checkpoint and verify respawn uses it.
 - [ ] Open a second tab with the same room code; verify both players appear.
 - [ ] Connect a PC browser to the deployed client and WebSocket server.
+- [ ] On a phone touchscreen, verify the virtual joystick, grab and jump buttons.
