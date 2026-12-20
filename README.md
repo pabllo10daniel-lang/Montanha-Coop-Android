@@ -36,7 +36,8 @@ The local client automatically connects to `ws://localhost:2567`. Open another b
 - E or Shift: grab a climbable surface (hold)
 - W while holding: climb
 - Space: jump / push away from a wall
-- Touch screens: left virtual joystick to move, right-side buttons to grab and jump, drag the open screen area to look around
+- V or the on-screen CÂMERA button: toggle first-person / third-person view
+- Touch screens: left virtual joystick to move, right-side buttons to grab and jump, CÂMERA button to switch view, drag the open screen area to look around
 
 ## Multiplayer deployment
 
@@ -67,7 +68,7 @@ The included Web Build workflow runs TypeScript checking, Vite production build,
 
 ## Current prototype scope
 
-Included: low-poly mountain route, camera-aimed climb raycasts, stamina drain/recovery, wall-jump impulse, solid block collision, platform landing, grounded checkpoint/respawn, summit completion, first-person camera, animated remote player representations, room roster and 20 Hz position updates.
+Included: low-poly mountain route, camera-aimed climb raycasts, stamina drain/recovery, wall-jump impulse, solid block collision, platform landing, grounded checkpoint/respawn, summit completion, first- and third-person camera toggle with a visible local avatar, animated remote player representations, room roster and 20 Hz position updates.
 
 Physics are intentionally lightweight and arcade-like rather than a full rigid-body simulation. Remote players are interpolated capsule characters, not a full skeletal ragdoll. This keeps the prototype small enough for older mobile hardware and DeX.
 
