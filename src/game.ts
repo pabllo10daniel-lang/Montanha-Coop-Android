@@ -758,7 +758,14 @@ export class MountainGame {
       const climbingInput = Math.abs(climbUp) + Math.abs(climbSide);
       this.stamina = Math.max(0, this.stamina - (climbingInput > 0.08 ? 20 : 5) * dt);
     } else {
-      if (this.climbing) this.velocity.y = Math.max(this.velocity.y, 1.6);
+      if (this.climbing) {
+        // Perder a pegada deve provocar uma queda legível para fora da parede,
+        // nunca um impulso automático para cima.
+        this.velocity.addScaledVector(this.climbNormal, 1.35);
+        this.velocity.y = Math.min(this.velocity.y, -1.9);
+        this.options.onToast(this.stamina <= 1 ? 'FÔLEGO ESGOTADO · você perdeu a pegada!' : 'PEGADA SOLTA · agarre novamente!');
+        this.playTone(105, 0.09);
+      }
       this.climbing = false;
       const movingFast = wish.lengthSq() > 0.02 && sprinting;
       if (movingFast) this.stamina = Math.max(0, this.stamina - 10 * dt);
