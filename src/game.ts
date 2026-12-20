@@ -834,7 +834,12 @@ export class MountainGame {
       this.camera.position.y += Math.abs(Math.cos(this.elapsed * 48)) * this.cameraShake * 0.045;
     }
     this.options.onStamina(this.stamina);
-    const hint = this.climbing ? 'AGARRADO · mova para escalar · PULAR para impulsionar' : this.grabCandidate ? 'BEIRADA AO ALCANCE · AGARRE PARA SEGURAR' : 'WASD mover · Mouse olhar · E agarrar · Espaço saltar';
+    const touchDevice = navigator.maxTouchPoints > 0;
+    const hint = this.climbing
+      ? (touchDevice ? 'AGARRADO · joystick move · PULAR para impulsionar' : 'AGARRADO · WASD move · Espaço para impulsionar')
+      : this.grabCandidate
+        ? 'BEIRADA AO ALCANCE · AGARRE PARA SEGURAR'
+        : (touchDevice ? 'Joystick move · arraste para olhar · CORRER acelera' : 'WASD mover · Mouse olhar · E agarrar · Espaço saltar');
     if (hint !== this.lastHint) { this.lastHint = hint; this.options.onHint(hint); }
 
     this.network.update({
