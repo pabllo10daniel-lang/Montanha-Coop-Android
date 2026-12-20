@@ -232,9 +232,10 @@ func _physics_process(delta: float) -> void:
 	if sprinting:
 		stamina = maxf(0.0, stamina - 10.0 * delta)
 	var was_on_floor := is_on_floor()
+	var fall_speed := velocity.y
 	move_and_slide()
-	if not was_on_floor and is_on_floor() and velocity.y < -5.0:
-		landing_impact = clampf(absf(velocity.y) / 22.0, 0.0, 0.42)
+	if not was_on_floor and is_on_floor() and fall_speed < -5.0:
+		landing_impact = clampf(absf(fall_speed) / 22.0, 0.0, 0.42)
 	_update_animation(move_input)
 	_update_camera_effects(delta, move_input)
 	if global_position.y < -18.0:
