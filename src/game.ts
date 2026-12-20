@@ -464,6 +464,18 @@ export class MountainGame {
     }
   }
 
+  private hasMantleClearance(destination: THREE.Vector3): boolean {
+    const radius = 0.38;
+    const feet = destination.y - 1.7 + 0.08;
+    const head = destination.y + 0.12;
+    return !this.solidBounds.some(bounds => {
+      if (feet >= bounds.max.y - 0.06 || head <= bounds.min.y + 0.04) return false;
+      const overlapX = destination.x + radius > bounds.min.x && destination.x - radius < bounds.max.x;
+      const overlapZ = destination.z + radius > bounds.min.z && destination.z - radius < bounds.max.z;
+      return overlapX && overlapZ;
+    });
+  }
+
   private findMantleTarget(hit: THREE.Intersection): THREE.Vector3 | null {
     const normal = hit.face
       ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
@@ -472,14 +484,18 @@ export class MountainGame {
     const probe = hit.point.clone().addScaledVector(normal, -0.55).add(new THREE.Vector3(0, 3.0, 0));
     this.floorRaycaster.set(probe, new THREE.Vector3(0, -1, 0));
     this.floorRaycaster.far = 5.2;
-    const top = this.floorRaycaster.intersectObjects(this.walkables, false).find(candidate => {
-      if (!candidate.face) return false;
+    const candidates = this.floorRaycaster.intersectObjects(this.walkables, false);
+    for (const candidate of candidates) {
+      if (!candidate.face) continue;
       const up = candidate.face.normal.clone().transformDirection(candidate.object.matrixWorld).y;
       const rise = candidate.point.y - feetHeight;
-      return up > 0.68 && rise > 0.12 && rise < 2.35;
-    });
-    if (!top) return null;
-    return top.point.clone().addScaledVector(normal, 0.58).add(new THREE.Vector3(0, 1.7, 0));
+      if (up <= 0.68 || rise <= 0.12 || rise >= 2.35) continue;
+      const destination = candidate.point.clone()
+        .addScaledVector(normal, 0.58)
+        .add(new THREE.Vector3(0, 1.7, 0));
+      if (this.hasMantleClearance(destination)) return destination;
+    }
+    return null;
   }
 
   private update(dt: number) {
