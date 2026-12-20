@@ -484,27 +484,35 @@ export class MountainGame {
     this.update(dt);
     if (this.cameraMode === 'third') {
       const motion = performance.now() * 0.009;
-      const stride = this.climbing ? 0.72 : this.grounded ? 0.38 : 0.12;
+      const climbEffort = this.climbing
+        ? Math.min(1, Math.abs((this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0) - this.touchMoveY)
+          + Math.abs((this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0) + this.touchMoveX))
+        : 0;
+      const walkEffort = Math.min(1, Math.hypot(this.velocity.x, this.velocity.z) / 5.2);
+      const stride = climbEffort * 0.78 + walkEffort * 0.42;
       this.localAvatar.children.forEach((part, index) => {
         if (index < 3) return;
         const swing = Math.sin(motion + (index % 2 ? Math.PI : 0)) * stride;
         part.rotation.x = swing;
-        if (index >= 3 && index % 2 === 0) part.rotation.z = (index < 5 ? -1 : 1) * (this.climbing ? 0.8 : 0.08);
+        if (index % 2 === 0) part.rotation.z = (index < 5 ? -1 : 1) * (this.climbing ? 0.78 : 0.08) * Math.max(0.15, stride);
       });
-      this.localAvatar.rotation.z = this.fallen ? 1.2 : this.climbing ? Math.sin(motion * 1.5) * 0.08 : 0;
+      this.localAvatar.rotation.z = this.fallen ? 1.2 : this.climbing ? Math.sin(motion * 1.5) * 0.08 * climbEffort : 0;
     }
     for (const remote of this.remotes.values()) {
+      const travel = remote.root.position.distanceTo(remote.target);
+      const moving = Math.min(1, travel / Math.max(0.001, dt * 5));
       remote.root.position.lerp(remote.target, Math.min(1, dt * 12));
       remote.root.rotation.y = remote.yaw;
       remote.name.position.copy(remote.root.position).add(new THREE.Vector3(0,2.15,0));
       const motion = performance.now() * 0.009 + remote.yaw;
-      const wobble = remote.root.userData.climbing ? Math.sin(motion * 1.7) * 0.12 : 0;
+      const climbing = Boolean(remote.root.userData.climbing);
+      const wobble = climbing && moving > 0.08 ? Math.sin(motion * 1.7) * 0.12 : 0;
       remote.root.rotation.z = remote.root.userData.fallen ? 1.35 : wobble;
-      const stride = remote.root.userData.climbing ? 0.72 : 0.38;
+      const stride = moving * (climbing ? 0.78 : 0.42);
       remote.limbs.forEach((limb, index) => {
         const swing = Math.sin(motion + (index % 2 ? Math.PI : 0)) * stride;
         limb.rotation.x = swing;
-        if (index % 2 === 0) limb.rotation.z = (index < 2 ? -1 : 1) * (remote.root.userData.climbing ? 0.8 : 0.08);
+        if (index % 2 === 0) limb.rotation.z = (index < 2 ? -1 : 1) * (climbing ? 0.78 : 0.08) * Math.max(0.15, moving);
       });
     }
     this.renderer.render(this.scene, this.camera);
