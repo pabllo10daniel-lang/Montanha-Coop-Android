@@ -78,9 +78,10 @@ func _build_world() -> void:
 		trunk.material_override = _material(Color(0.28, 0.18, 0.1))
 		tree.add_child(trunk)
 		var crown := MeshInstance3D.new()
-		var crown_mesh := ConeMesh.new()
-		crown_mesh.height = 2.7
+		var crown_mesh := CylinderMesh.new()
+		crown_mesh.top_radius = 0.0
 		crown_mesh.bottom_radius = 1.0
+		crown_mesh.height = 2.7
 		crown.mesh = crown_mesh
 		crown.position.y = 2.4
 		crown.material_override = _material(Color(0.12, 0.3, 0.18))
