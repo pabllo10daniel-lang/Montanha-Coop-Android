@@ -1,10 +1,20 @@
+import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
 
 const PORT = Number(process.env.PORT || 2567);
 const MAX_PLAYERS = 4;
 const rooms = new Map();
-const wss = new WebSocketServer({ port: PORT, perMessageDeflate: false });
+const httpServer = createServer((request, response) => {
+  if (request.url === '/health') {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ ok: true, service: 'montanha-coop-ws', rooms: rooms.size }));
+    return;
+  }
+  response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+  response.end('Montanha Coop multiplayer server');
+});
+const wss = new WebSocketServer({ server: httpServer, perMessageDeflate: false, maxPayload: 16 * 1024 });
 
 function send(socket, message) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
@@ -83,7 +93,13 @@ const heartbeat = setInterval(() => {
   }
 }, 30000);
 
+httpServer.on('listening', () => console.log(`Montanha Coop HTTP/WebSocket listening on :${PORT}`));
 wss.on('close', () => clearInterval(heartbeat));
-wss.on('listening', () => console.log(`Montanha Coop WebSocket listening on :${PORT}`));
-process.on('SIGTERM', () => { clearInterval(heartbeat); wss.close(); });
-process.on('SIGINT', () => { clearInterval(heartbeat); wss.close(); });
+function shutdown() {
+  clearInterval(heartbeat);
+  for (const socket of wss.clients) socket.close(1001, 'Servidor encerrando');
+  wss.close(() => httpServer.close());
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+httpServer.listen(PORT, '0.0.0.0');
