@@ -46,6 +46,7 @@ playButton.addEventListener('click', () => {
   hud.classList.remove('hidden');
   $('hud-room').textContent = room;
   cameraButton.textContent = 'CÂMERA · 1ª PESSOA';
+  muteButton.dataset.muted = 'false'; muteButton.textContent = 'ÁUDIO · ON';
   startedAt = performance.now();
   timerFrame = window.setInterval(() => { const seconds = Math.floor((performance.now() - startedAt) / 1000); timerLabel.textContent = `${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`; }, 500);
   game = new MountainGame({
