@@ -587,6 +587,10 @@ export class MountainGame {
     if (this.grounded) this.coyoteTimer = 0.13;
     else this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
     this.grabCandidate = Boolean(hit && hit.distance < 2.0);
+    if (this.touchGrabButton) {
+      this.touchGrabButton.classList.toggle('available', this.grabCandidate);
+      this.touchGrabButton.setAttribute('aria-label', this.grabCandidate ? 'Agarrar: beirada ao alcance' : 'Agarrar');
+    }
     if (wantsGrab) this.grabGrace = 0.28;
     else this.grabGrace = Math.max(0, this.grabGrace - dt);
     const holdingEdge = wantsGrab || (this.climbing && this.grabGrace > 0 && Boolean(hit));
