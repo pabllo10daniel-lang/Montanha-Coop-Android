@@ -62,6 +62,8 @@ export class MountainGame {
   private coyoteTimer = 0;
   private grabCandidate = false;
   private grabGrace = 0;
+  private climbNormal = new THREE.Vector3(0, 0, 1);
+  private climbWallPoint = new THREE.Vector3();
   private touchGrabButton: HTMLButtonElement | null = null;
   private elapsed = 0;
   private won = false;
@@ -640,7 +642,8 @@ export class MountainGame {
     }
     if (wantsGrab) this.grabGrace = 0.28;
     else this.grabGrace = Math.max(0, this.grabGrace - dt);
-    const holdingEdge = wantsGrab || (this.climbing && this.grabGrace > 0 && Boolean(hit));
+    // Preserve a short grip grace when the raycast flickers at a ledge corner.
+    const holdingEdge = wantsGrab || (this.climbing && this.grabGrace > 0);
     const wallJump = this.jumpBuffer > 0 && this.climbing;
     if (wallJump) {
       const mantleTarget = hit ? this.findMantleTarget(hit) : null;
@@ -668,18 +671,20 @@ export class MountainGame {
       this.climbing = false;
       this.grounded = t >= 1;
       if (t >= 1) this.mantle = null;
-    } else if (holdingEdge && hit && this.stamina > 1 && !this.jumpQueued) {
+    } else if (holdingEdge && (hit || this.climbing) && this.stamina > 1 && !this.jumpQueued) {
       if (!this.climbing) { this.options.onToast('AGARRADO! Puxe para cima.'); this.playTone(240, 0.09); }
       this.climbing = true;
-      const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate();
-      const wallPoint = hit.point.clone().add(normal.multiplyScalar(0.62));
-      this.position.x = THREE.MathUtils.damp(this.position.x, wallPoint.x, 12, dt);
-      this.position.z = THREE.MathUtils.damp(this.position.z, wallPoint.z, 12, dt);
+      if (hit) {
+        this.climbNormal.copy(hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate()).normalize();
+        this.climbWallPoint.copy(hit.point).addScaledVector(this.climbNormal, 0.62);
+      }
+      this.position.x = THREE.MathUtils.damp(this.position.x, this.climbWallPoint.x, 12, dt);
+      this.position.z = THREE.MathUtils.damp(this.position.z, this.climbWallPoint.z, 12, dt);
 
       // Climbing uses deliberate inputs: W/S move vertically and A/D traverse the wall.
       const climbUp = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0) - this.touchMoveY;
       const climbSide = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0) + this.touchMoveX;
-      const wallTangent = new THREE.Vector3(-normal.z, 0, normal.x).normalize();
+      const wallTangent = new THREE.Vector3(-this.climbNormal.z, 0, this.climbNormal.x).normalize();
       this.position.y += climbUp * 3.0 * dt;
       this.position.addScaledVector(wallTangent, climbSide * 2.2 * dt);
       this.velocity.set(0, 0, 0);
