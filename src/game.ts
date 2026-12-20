@@ -8,6 +8,7 @@ type GameOptions = {
   onHint: (message: string) => void;
   onCheckpoint: (message: string) => void;
   onToast: (message: string) => void;
+  onCameraMode: (mode: 'first' | 'third') => void;
 };
 
 type ClimbSurface = THREE.Mesh & { userData: { climbable?: boolean; checkpoint?: boolean } };
@@ -191,6 +192,7 @@ export class MountainGame {
   toggleCamera() {
     this.cameraMode = this.cameraMode === 'first' ? 'third' : 'first';
     this.localAvatar.visible = this.cameraMode === 'third';
+    this.options.onCameraMode(this.cameraMode);
     this.options.onToast(this.cameraMode === 'third' ? 'Câmera em terceira pessoa' : 'Câmera em primeira pessoa');
     return this.cameraMode;
   }
