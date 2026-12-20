@@ -13,12 +13,14 @@ export class CoopNetwork {
   private peers = new Map<string, PlayerState>();
   private timer = 0;
   private latest: Omit<PlayerState, 'id' | 'name'> | null = null;
+  private rejectedFull = false;
   private opts: NetworkOptions;
   private playerId = crypto.randomUUID();
 
   constructor(opts: NetworkOptions) { this.opts = opts; }
 
   connect() {
+    this.rejectedFull = false;
     const configured = new URLSearchParams(location.search).get('server');
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const endpoint = configured || (location.hostname === 'localhost' || location.hostname === '127.0.0.1'
@@ -38,7 +40,7 @@ export class CoopNetwork {
       this.socket.addEventListener('message', event => this.receive(String(event.data)));
       this.socket.addEventListener('close', () => {
         this.peers.clear(); this.opts.onPlayers([]);
-        this.opts.onStatus('Desconectado', 1);
+        if (!this.rejectedFull) this.opts.onStatus('Desconectado', 1);
       });
       this.socket.addEventListener('error', () => this.opts.onStatus('Servidor indisponível', 1));
     } catch { this.opts.onStatus('Solo', 1); }
@@ -48,7 +50,9 @@ export class CoopNetwork {
     try {
       const message = JSON.parse(raw) as { type: string; players?: PlayerState[]; player?: PlayerState; id?: string };
       if (message.type === 'full') {
-        this.opts.onStatus('Sala cheia (máx. 4)', this.peers.size + 1);
+        this.rejectedFull = true;
+        this.opts.onPlayers([]);
+        this.opts.onStatus('Sala cheia (máx. 4)', 4);
         this.socket?.close(1008, 'Sala cheia');
         return;
       }
