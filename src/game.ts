@@ -31,6 +31,7 @@ export class MountainGame {
   private stamina = 100;
   private climbing = false;
   private fallen = false;
+  private grounded = false;
   private checkpoint = new THREE.Vector3(0, 1.7, 9);
   private checkpointReached = false;
   private running = false;
@@ -106,6 +107,7 @@ export class MountainGame {
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), this.material(0x536b4b));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.15; this.scene.add(ground);
+    this.walkables.push(ground);
 
     // Broad stepped ridge: visible faces are climbable and arranged as a readable route.
     const rock = this.material(0x77766c);
@@ -259,7 +261,12 @@ export class MountainGame {
     if (wish.lengthSq() > 0) wish.normalize();
 
     const eye = this.position.clone();
-    this.raycaster.set(eye, forward);
+    const viewDirection = new THREE.Vector3(
+      -Math.sin(this.yaw) * Math.cos(this.pitch),
+      Math.sin(this.pitch),
+      -Math.cos(this.yaw) * Math.cos(this.pitch)
+    ).normalize();
+    this.raycaster.set(eye, viewDirection);
     this.raycaster.far = 2.15;
     const hit = this.raycaster.intersectObjects(this.climbables, false)[0];
     const wantsGrab = this.keys.has('KeyE') || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
@@ -289,12 +296,16 @@ export class MountainGame {
         const speed = this.keys.has('ShiftLeft') ? 7.4 : 5.2;
         this.velocity.x = THREE.MathUtils.damp(this.velocity.x, wish.x * speed, 9, dt);
         this.velocity.z = THREE.MathUtils.damp(this.velocity.z, wish.z * speed, 9, dt);
-        if (this.jumpQueued && this.position.y < 2.15) this.velocity.y = 7.4;
+        if (this.jumpQueued && this.grounded) {
+          this.velocity.y = 7.4;
+          this.grounded = false;
+        }
       }
       this.velocity.y -= 18 * dt;
       this.position.addScaledVector(this.velocity, dt);
 
       // Land on the top faces of ledges and checkpoint platforms; falling off still matters.
+      this.grounded = false;
       if (this.velocity.y <= 0) {
         this.floorRaycaster.set(this.position, new THREE.Vector3(0, -1, 0));
         this.floorRaycaster.far = 2.05;
@@ -303,13 +314,14 @@ export class MountainGame {
         if (floorHit && this.position.y - floorHit.point.y <= 2.0) {
           this.position.y = floorHit.point.y + 1.7;
           this.velocity.y = 0;
+          this.grounded = true;
         }
       }
     }
 
     this.jumpQueued = false;
     if (this.position.y < 0.92 && this.position.z > 1) {
-      this.position.y = 0.92; this.velocity.y = 0;
+      this.position.y = 1.55; this.velocity.y = 0; this.grounded = true;
     }
     if (this.position.y < -12 || this.fallen) {
       this.fallen = true;
