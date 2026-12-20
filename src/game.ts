@@ -83,6 +83,11 @@ export class MountainGame {
   private ambientParticles: THREE.Points | null = null;
   private particlePositions: Float32Array | null = null;
   private cameraShake = 0;
+  private fallStartY = 0;
+  private fpsFrames = 0;
+  private fpsElapsed = 0;
+  private fpsVisible = false;
+  private fpsWidget: HTMLButtonElement | null = null;
 
   constructor(options: GameOptions) {
     this.options = options;
@@ -94,6 +99,7 @@ export class MountainGame {
     this.renderer.toneMappingExposure = 1.05;
     this.options.container.appendChild(this.renderer.domElement);
     this.createTouchControls();
+    this.createFpsWidget();
     this.network = new CoopNetwork({
       room: options.room, name: options.name,
       onPlayers: players => this.updateRemotes(players),
@@ -378,6 +384,31 @@ export class MountainGame {
     this.renderer.setSize(width, height, false);
   };
 
+  private createFpsWidget() {
+    const widget = document.createElement('button');
+    widget.type = 'button';
+    widget.textContent = 'FPS · OFF';
+    widget.setAttribute('aria-label', 'Mostrar contador de FPS');
+    Object.assign(widget.style, {
+      position: 'absolute', right: '12px', top: '12px', zIndex: '6',
+      border: '1px solid #ffffff35', borderRadius: '9px',
+      background: '#10201dcc', color: '#e6e2d8', padding: '7px 10px',
+      font: '700 10px system-ui', letterSpacing: '.06em',
+      pointerEvents: 'auto', cursor: 'pointer'
+    });
+    widget.addEventListener('click', () => this.setFpsVisible(!this.fpsVisible));
+    this.options.container.appendChild(widget);
+    this.fpsWidget = widget;
+  }
+
+  private setFpsVisible(visible: boolean) {
+    this.fpsVisible = visible;
+    if (this.fpsWidget) {
+      this.fpsWidget.textContent = visible ? 'FPS · --' : 'FPS · OFF';
+      this.fpsWidget.setAttribute('aria-label', visible ? 'Ocultar contador de FPS' : 'Mostrar contador de FPS');
+    }
+  }
+
   private createTouchControls() {
     const controls = document.createElement('div');
     controls.className = 'touch-controls';
@@ -423,6 +454,7 @@ export class MountainGame {
   private keyDown = (event: KeyboardEvent) => {
     if (['KeyW','KeyA','KeyS','KeyD','Space','KeyE','KeyV','ShiftLeft','ShiftRight'].includes(event.code)) event.preventDefault();
     if (event.code === 'KeyV' && !event.repeat) this.toggleCamera();
+    if (event.code === 'F3' && !event.repeat) this.setFpsVisible(!this.fpsVisible);
     this.keys.add(event.code);
     if (event.code === 'Space' && !event.repeat) this.jumpQueued = true;
   };
@@ -628,6 +660,7 @@ export class MountainGame {
   }
 
   private update(dt: number) {
+    if (this.grounded) this.fallStartY = this.position.y;
     const damping = Math.exp(-13 * dt);
     const appliedLook = 1 - damping;
     this.yaw += this.lookYawVelocity * appliedLook;
@@ -696,8 +729,10 @@ export class MountainGame {
         // outro apoio — não lançá-lo na direção arbitrária da câmera.
         this.velocity.copy(this.climbNormal).multiplyScalar(2.25);
         this.velocity.addScaledVector(forward, 0.45);
-        this.velocity.y = 6.45;
-        this.position.addScaledVector(this.climbNormal, 0.16);
+        const gripJumpPower = this.stamina >= 45 ? 7.05 : 6.35;
+        this.velocity.y = gripJumpPower;
+        this.velocity.addScaledVector(this.climbNormal, 0.28);
+        this.position.addScaledVector(this.climbNormal, 0.2);
         this.position.y += 0.22;
         this.options.onToast('IMPULSO DE PAREDE · procure outro apoio!');
       }
@@ -734,8 +769,14 @@ export class MountainGame {
           this.climbWallPoint.copy(targetWallPoint);
         }
       }
-      this.position.x = THREE.MathUtils.damp(this.position.x, this.climbWallPoint.x, 12, dt);
-      this.position.z = THREE.MathUtils.damp(this.position.z, this.climbWallPoint.z, 12, dt);
+      // Zona morta subcentimétrica: pequenas variações do raycast não vibram o corpo.
+      const anchorDx = this.climbWallPoint.x - this.position.x;
+      const anchorDz = this.climbWallPoint.z - this.position.z;
+      if (Math.hypot(anchorDx, anchorDz) > 0.035) {
+        const anchorBlend = 1 - Math.exp(-9.5 * dt);
+        this.position.x += anchorDx * anchorBlend;
+        this.position.z += anchorDz * anchorBlend;
+      }
 
       // Escalada com apoio validado: o jogador pode contornar a face, mas não
       // continua avançando lateralmente quando já passou da borda da superfície.
@@ -752,12 +793,17 @@ export class MountainGame {
         const supportNormal = supportHit.face
           ? supportHit.face.normal.clone().transformDirection(supportHit.object.matrixWorld).normalize()
           : this.climbNormal;
-        const supportBlend = 1 - Math.exp(-12 * dt);
+        const supportBlend = 1 - Math.exp(-7.5 * dt);
         this.climbNormal.lerp(supportNormal, supportBlend).normalize();
         const supportPoint = supportHit.point.clone().addScaledVector(this.climbNormal, 0.62);
         this.climbWallPoint.lerp(supportPoint, supportBlend);
-        this.position.x = THREE.MathUtils.damp(this.position.x, this.climbWallPoint.x, 14, dt);
-        this.position.z = THREE.MathUtils.damp(this.position.z, this.climbWallPoint.z, 14, dt);
+        const supportDx = this.climbWallPoint.x - this.position.x;
+        const supportDz = this.climbWallPoint.z - this.position.z;
+        if (Math.hypot(supportDx, supportDz) > 0.035) {
+          const correction = 1 - Math.exp(-8.5 * dt);
+          this.position.x += supportDx * correction;
+          this.position.z += supportDz * correction;
+        }
       } else {
         // Sem parede alcançável, cancela o passo lateral/vertical em vez de deixar
         // o personagem "escalar o ar" na quina.
@@ -821,12 +867,13 @@ export class MountainGame {
           .find(candidate => candidate.face && candidate.face.normal.clone().transformDirection(candidate.object.matrixWorld).y > 0.65);
         if (floorHit && this.position.y - floorHit.point.y <= 2.15) {
           const fallSpeed = Math.abs(this.velocity.y);
+          const fallDistance = Math.max(0, this.fallStartY - floorHit.point.y);
           this.position.y = floorHit.point.y + 1.7;
           this.velocity.y = 0;
           this.grounded = true;
           if (fallSpeed > 8.5) {
             this.options.onToast('POUSO PESADO · cuidado com as quedas!');
-            this.cameraShake = Math.min(0.34, 0.12 + fallSpeed * 0.018);
+            this.cameraShake = THREE.MathUtils.clamp(0.08 + fallDistance * 0.025 + fallSpeed * 0.008, 0.1, 0.42);
             this.playTone(72, 0.12);
           }
         }
@@ -897,7 +944,7 @@ export class MountainGame {
       }
       safeDistance = THREE.MathUtils.clamp(safeDistance, 0.72, cameraDistance);
       const cameraPosition = target.clone().addScaledVector(cameraOffset, safeDistance);
-      this.camera.position.lerp(cameraPosition, Math.min(1, dt * 16));
+      this.camera.position.lerp(cameraPosition, 1 - Math.exp(-dt * 13.5));
       this.camera.lookAt(target);
       this.localAvatar.position.set(this.position.x, this.position.y - 1.7, this.position.z);
       this.localAvatar.rotation.y = this.yaw;
@@ -905,9 +952,11 @@ export class MountainGame {
     }
     // Impacto curto de câmera ao aterrissar: comunica peso sem tremer continuamente.
     if (this.cameraShake > 0) {
-      this.cameraShake = Math.max(0, this.cameraShake - dt * 1.8);
-      this.camera.position.x += Math.sin(this.elapsed * 48) * this.cameraShake * 0.035;
-      this.camera.position.y += Math.abs(Math.cos(this.elapsed * 48)) * this.cameraShake * 0.045;
+      this.cameraShake = Math.max(0, this.cameraShake - dt * 2.35);
+      const trauma = this.cameraShake * this.cameraShake;
+      this.camera.position.x += Math.sin(this.elapsed * 31) * trauma * 0.045;
+      this.camera.position.y += Math.abs(Math.cos(this.elapsed * 27)) * trauma * 0.055;
+      this.camera.rotation.z += Math.sin(this.elapsed * 22) * trauma * 0.012;
     }
     this.options.onStamina(this.stamina);
     const touchDevice = navigator.maxTouchPoints > 0;
@@ -991,6 +1040,16 @@ export class MountainGame {
       (this.ambientParticles.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     }
     this.renderer.render(this.scene, this.camera);
+    if (this.fpsVisible) {
+      this.fpsFrames++;
+      this.fpsElapsed += dt;
+      if (this.fpsElapsed >= 0.5 && this.fpsWidget) {
+        const fps = Math.round(this.fpsFrames / this.fpsElapsed);
+        this.fpsWidget.textContent = 'FPS · ' + fps + ' · ' + this.renderer.info.render.calls + ' CALLS';
+        this.fpsFrames = 0;
+        this.fpsElapsed = 0;
+      }
+    }
   };
 
   dispose() {
@@ -1009,6 +1068,7 @@ export class MountainGame {
     this.renderer.domElement.removeEventListener('touchmove', this.touchMove);
     this.renderer.domElement.removeEventListener('touchend', this.touchEnd);
     this.renderer.domElement.removeEventListener('touchcancel', this.touchEnd);
+    this.fpsWidget?.remove();
     this.windOscillator?.stop();
     this.audioContext?.close();
     this.renderer.dispose();
