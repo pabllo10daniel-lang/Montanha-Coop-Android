@@ -245,7 +245,7 @@ func _build_route() -> void:
 
 func _build_beacons() -> void:
 	for index in range(3):
-		var p := Vector3(0, _mountain_height(0, [-25.0, -49.0, -71.0][index]) + 1.1, [-25.0, -49.0, -71.0][index])
+		var p := Vector3(0, _mountain_height(0, [-25.0, -49.0, -71.0][index]) + 0.28, [-25.0, -49.0, -71.0][index])
 		var beacon := Node3D.new()
 		beacon.position = p
 		var pedestal := MeshInstance3D.new()
@@ -284,7 +284,7 @@ func _activate_beacon(beacon: Dictionary) -> void:
 	light.light_color = Color(1.0, 0.52, 0.22)
 	light.light_energy = 2.8
 	lit_beacons += 1
-	checkpoint = beacon.position + Vector3.UP * 1.8
+	checkpoint = beacon.position + Vector3.UP * 0.18
 	player.stamina = minf(100.0, player.stamina + 45.0)
 	objective_label.text = "FAROL %d ACESO — SIGA A TRILHA" % lit_beacons
 	toast_label.text = "FAROL DE PEDRA ACESO  •  CHECKPOINT ATIVADO"
