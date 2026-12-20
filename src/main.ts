@@ -69,6 +69,7 @@ playButton.addEventListener('click', () => {
     onStamina: value => {
       $('stamina-fill').style.width = value + '%';
       $('stamina-value').textContent = Math.round(value) + '%';
+      $('stamina').classList.toggle('low', value <= 24);
     },
     onHint: message => $('hint').textContent = message,
     onCheckpoint: message => $('checkpoint').textContent = message,
