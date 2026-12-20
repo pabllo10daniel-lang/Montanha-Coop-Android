@@ -52,7 +52,6 @@ func _process(delta: float) -> void:
 			_activate_beacon(beacon)
 	if not victory_shown and lit_beacons == beacons.size() and player.global_position.z < -68.0 and player.global_position.y > 38.0:
 		victory_shown = true
-		victory_shown = true
 		objective_label.text = "CUME ALCANÇADO — VOCÊS CONSEGUIRAM!"
 		toast_label.text = "EXPEDIÇÃO CONCLUÍDA  •  %.1f MIN" % (elapsed / 60.0)
 		toast_label.visible = true
@@ -318,7 +317,7 @@ func _activate_beacon(beacon: Dictionary) -> void:
 	light.light_color = Color(1.0, 0.52, 0.22)
 	light.light_energy = 2.8
 	lit_beacons += 1
-	checkpoint = beacon.position + Vector3.UP * 0.18
+	checkpoint = beacon.position + Vector3.UP * 0.95
 	player.stamina = minf(100.0, player.stamina + 45.0)
 	objective_label.text = "FAROL %d ACESO — SIGA A TRILHA" % lit_beacons
 	toast_label.text = "FAROL DE PEDRA ACESO  •  CHECKPOINT ATIVADO"
