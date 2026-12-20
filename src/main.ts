@@ -15,6 +15,7 @@ const muteButton = $('mute-audio') as HTMLButtonElement;
 const victory = $('victory');
 const restartButton = $('restart');
 const timerLabel = $('timer');
+const timerEnabled = $('timer-enabled') as HTMLInputElement;
 let startedAt = 0;
 let timerFrame = 0;
 let game: MountainGame | null = null;
@@ -48,7 +49,14 @@ playButton.addEventListener('click', () => {
   cameraButton.textContent = 'CÂMERA · 1ª PESSOA';
   muteButton.dataset.muted = 'false'; muteButton.textContent = 'ÁUDIO · ON';
   startedAt = performance.now();
-  timerFrame = window.setInterval(() => { const seconds = Math.floor((performance.now() - startedAt) / 1000); timerLabel.textContent = `${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`; }, 500);
+  timerLabel.classList.toggle('hidden', !timerEnabled.checked);
+  window.clearInterval(timerFrame);
+  if (timerEnabled.checked) {
+    timerFrame = window.setInterval(() => {
+      const seconds = Math.floor((performance.now() - startedAt) / 1000);
+      timerLabel.textContent = `${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
+    }, 500);
+  }
   game = new MountainGame({
     container: $('game'),
     name: playerName,
@@ -80,6 +88,8 @@ leaveButton.addEventListener('click', () => {
   game?.dispose();
   game = null;
   window.clearInterval(timerFrame);
+  timerLabel.classList.remove('hidden');
+  timerLabel.textContent = '00:00';
   hud.classList.add('hidden');
   menu.classList.remove('hidden');
 });
