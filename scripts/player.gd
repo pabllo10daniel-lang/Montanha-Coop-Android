@@ -230,8 +230,8 @@ func _update_animation(move_input: Vector2) -> void:
 	var moving := move_input.length() > 0.12
 	var pace := 10.0 if sprinting else 7.0
 	var swing := sin(animation_clock * pace) * (0.58 if moving else 0.06)
-	if left_arm: left_arm.rotation.x = -swing + (-0.8 if climbing else 0.0)
-	if right_arm: right_arm.rotation.x = swing + (-0.8 if climbing else 0.0)
-	if left_leg: left_leg.rotation.x = swing
-	if right_leg: right_leg.rotation.x = -swing
+	if left_arm != null: left_arm.rotation.x = -swing + (-0.8 if climbing else 0.0)
+	if right_arm != null: right_arm.rotation.x = swing + (-0.8 if climbing else 0.0)
+	if left_leg != null: left_leg.rotation.x = swing
+	if right_leg != null: right_leg.rotation.x = -swing
 	body_visual.position.y = 0.04 + (absf(sin(animation_clock * pace * 2.0)) * 0.045 if moving and not climbing else 0.0)
