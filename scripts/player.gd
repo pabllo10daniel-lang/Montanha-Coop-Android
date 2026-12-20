@@ -148,7 +148,7 @@ func _add_torus(parent: Node3D, pos: Vector3, radius: float, tube: float, materi
 	return instance
 
 func set_virtual_move(value: Vector2) -> void:
-	virtual_move = value.limit_length(1.0)
+	virtual_move = Vector2(value.x, -value.y).limit_length(1.0)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
