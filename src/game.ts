@@ -697,32 +697,23 @@ export class MountainGame {
 
   private resolveHorizontalCollision() {
     const radius = 0.36;
-    // Resolve against the cone in its own rotated coordinate system. A world-space
-    // circle drifted away from the visible ridge after its 0.18 rad rotation, leaving
-    // triangular gaps where players could slip through the mountain.
-    const feetHeight = this.position.y - 1.7;
-    const nearLedge = this.solidBounds.some(bounds =>
-      this.position.x >= bounds.min.x - 0.45 && this.position.x <= bounds.max.x + 0.45 &&
-      this.position.z >= bounds.min.z - 0.45 && this.position.z <= bounds.max.z + 0.45 &&
-      feetHeight >= bounds.max.y - 0.3 && feetHeight <= bounds.max.y + 1.15
-    );
-    if (this.ridgeCollider && !nearLedge) {
+    // Colisão com o novo terreno contínuo: consulta a altura real da malha
+    // no ponto do jogador. A antiga fórmula radial do cone foi removida.
+    if (this.ridgeCollider && !this.climbing) {
       this.ridgeCollider.updateMatrixWorld(true);
-      const localPlayer = this.ridgeCollider.worldToLocal(this.position.clone());
-      const coneRadius = THREE.MathUtils.clamp((15.5 - localPlayer.y) / 31 * 16, 0, 16);
-      const radial = Math.hypot(localPlayer.x, localPlayer.z);
-      if (coneRadius > 0.5 && radial < coneRadius + radius) {
-        const push = coneRadius + radius - radial;
-        const inv = 1 / Math.max(0.001, radial);
-        const before = this.ridgeCollider.localToWorld(new THREE.Vector3(localPlayer.x, localPlayer.y, localPlayer.z));
-        const after = this.ridgeCollider.localToWorld(new THREE.Vector3(
-          localPlayer.x + localPlayer.x * inv * push,
-          localPlayer.y,
-          localPlayer.z + localPlayer.z * inv * push
-        ));
-        this.position.add(after.sub(before));
-        this.velocity.x = 0;
-        this.velocity.z = 0;
+      this.floorRaycaster.set(
+        new THREE.Vector3(this.position.x, 42, this.position.z),
+        new THREE.Vector3(0, -1, 0)
+      );
+      this.floorRaycaster.far = 48;
+      const terrainHit = this.floorRaycaster.intersectObject(this.ridgeCollider, false)[0];
+      if (terrainHit) {
+        const feetHeight = this.position.y - 1.7;
+        if (feetHeight < terrainHit.point.y + 0.08 && feetHeight > terrainHit.point.y - 2.4) {
+          this.position.y = terrainHit.point.y + 1.7;
+          if (this.velocity.y < 0) this.velocity.y = 0;
+          this.grounded = true;
+        }
       }
     }
     const feet = this.position.y - 1.7;
