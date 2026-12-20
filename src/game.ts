@@ -1,0 +1,341 @@
+import * as THREE from 'three';
+import { CoopNetwork, PlayerState } from './network';
+
+type GameOptions = {
+  container: HTMLElement; name: string; room: string;
+  onStatus: (status: string, count: number) => void;
+  onStamina: (value: number) => void;
+  onHint: (message: string) => void;
+  onCheckpoint: (message: string) => void;
+  onToast: (message: string) => void;
+};
+
+type ClimbSurface = THREE.Mesh & { userData: { climbable?: boolean; checkpoint?: boolean } };
+
+export class MountainGame {
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(76, 1, 0.08, 180);
+  private renderer: THREE.WebGLRenderer;
+  private clock = new THREE.Clock();
+  private keys = new Set<string>();
+  private raycaster = new THREE.Raycaster();
+  private climbables: ClimbSurface[] = [];
+  private remotes = new Map<string, { root: THREE.Group; target: THREE.Vector3; yaw: number; name: THREE.Sprite }>();
+  private network: CoopNetwork;
+  private position = new THREE.Vector3(0, 1.7, 9);
+  private velocity = new THREE.Vector3();
+  private yaw = 0;
+  private pitch = 0;
+  private stamina = 100;
+  private climbing = false;
+  private fallen = false;
+  private checkpoint = new THREE.Vector3(0, 1.7, 9);
+  private checkpointReached = false;
+  private running = false;
+  private frame = 0;
+  private lastMouseX = 0;
+  private lastMouseY = 0;
+  private dragging = false;
+  private jumpQueued = false;
+  private disposed = false;
+  private options: GameOptions;
+  private lastHint = '';
+  private sun = new THREE.DirectionalLight(0xffe5b5, 2.2);
+
+  constructor(options: GameOptions) {
+    this.options = options;
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'low-power', alpha: false });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    this.renderer.shadowMap.enabled = false;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.options.container.appendChild(this.renderer.domElement);
+    this.network = new CoopNetwork({
+      room: options.room, name: options.name,
+      onPlayers: players => this.updateRemotes(players),
+      onStatus: options.onStatus
+    });
+    this.buildWorld();
+    this.camera.rotation.order = 'YXZ';
+    this.resize();
+    window.addEventListener('resize', this.resize);
+    window.addEventListener('keydown', this.keyDown);
+    window.addEventListener('keyup', this.keyUp);
+    this.renderer.domElement.addEventListener('click', this.requestPointer);
+    this.renderer.domElement.addEventListener('contextmenu', this.preventMenu);
+    this.renderer.domElement.addEventListener('mousedown', this.mouseDown);
+    window.addEventListener('mouseup', this.mouseUp);
+    window.addEventListener('mousemove', this.mouseMove);
+    this.renderer.domElement.addEventListener('touchstart', this.touchStart, { passive: false });
+    this.renderer.domElement.addEventListener('touchmove', this.touchMove, { passive: false });
+    this.renderer.domElement.addEventListener('touchend', this.touchEnd);
+    document.addEventListener('pointerlockchange', this.pointerLockChanged);
+  }
+
+  start() {
+    this.running = true;
+    this.network.connect();
+    this.network.start();
+    this.animate();
+    this.options.onToast('Expedição iniciada. Boa escalada!');
+  }
+
+  private material(color: number, roughness = 0.92) {
+    return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
+  }
+
+  private addBlock(x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number, climbable = false) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), this.material(color));
+    mesh.position.set(x, y, z);
+    mesh.castShadow = false; mesh.receiveShadow = false;
+    mesh.userData.climbable = climbable;
+    this.scene.add(mesh);
+    if (climbable) this.climbables.push(mesh as ClimbSurface);
+    return mesh;
+  }
+
+  private buildWorld() {
+    this.scene.background = new THREE.Color(0x9ac5d1);
+    this.scene.fog = new THREE.Fog(0x9ac5d1, 34, 115);
+    this.scene.add(new THREE.HemisphereLight(0xd9f2ff, 0x4c5140, 2.0));
+    this.sun.position.set(-18, 35, 16);
+    this.scene.add(this.sun);
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), this.material(0x536b4b));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.15; this.scene.add(ground);
+
+    // Broad stepped ridge: visible faces are climbable and arranged as a readable route.
+    const rock = this.material(0x77766c);
+    const ridge = new THREE.Mesh(new THREE.ConeGeometry(16, 31, 7, 5), rock);
+    ridge.position.set(0, 14.8, -13); ridge.rotation.y = 0.18; this.scene.add(ridge);
+
+    const route = [
+      [0, 1.0, 3.5, 7, 2, 2.5, 0x77786b],
+      [-2.8, 2.8, 0, 4.8, 2.4, 2.2, 0x827e72],
+      [1.8, 5.0, -3.0, 5.4, 2.2, 2.4, 0x74776d],
+      [-1.5, 7.2, -7.0, 5.0, 2.0, 2.2, 0x888477],
+      [2.0, 9.3, -11.0, 5.4, 2.0, 2.5, 0x77776c],
+      [-1.0, 11.5, -15.0, 5.2, 2.0, 2.3, 0x8a8374],
+      [2.0, 13.7, -19.0, 5.5, 2.0, 2.5, 0x77786d],
+      [0, 16.0, -23.0, 7, 2.0, 3.0, 0x8b897c]
+    ] as const;
+    for (const [x,y,z,sx,sy,sz,color] of route) {
+      this.addBlock(x,y,z,sx,sy,sz,color,true);
+      const ledge = this.addBlock(x, y + sy / 2 + 0.12, z + sz / 2 + 0.35, sx * 0.82, 0.24, 1.05, 0xb5a98e);
+      ledge.userData.climbable = true;
+      this.climbables.push(ledge as ClimbSurface);
+    }
+
+    // Side boulders and a narrow bridge make route choices visible.
+    this.addBlock(-8, 2.0, -4, 3.8, 3.8, 3.8, 0x77766e, true);
+    this.addBlock(7.2, 5.4, -9, 3.2, 4.5, 3.0, 0x77766e, true);
+    this.addBlock(0, 18.2, -26.4, 8.5, 0.7, 5.0, 0xd1c7aa);
+    this.addBlock(0, 19.0, -28.8, 5.2, 0.35, 1.2, 0x7e9b75);
+
+    // Checkpoint platform and beacon.
+    const checkpoint = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 0.45, 12), this.material(0x6f9474));
+    checkpoint.position.set(0, 8.6, -9.7); this.scene.add(checkpoint);
+    checkpoint.userData.checkpoint = true;
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 8), new THREE.MeshBasicMaterial({ color: 0xffd36b }));
+    beacon.position.set(0, 10.5, -9.7); this.scene.add(beacon);
+
+    // A few low-poly pines frame the starting area.
+    for (const [x,z] of [[-8,5],[8,4],[-11,-8],[11,-13]] as number[][]) {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.28,2.2,5), this.material(0x5a4633));
+      trunk.position.set(x,1.1,z); this.scene.add(trunk);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.5,3.4,6), this.material(0x355d49));
+      crown.position.set(x,3.2,z); this.scene.add(crown);
+    }
+
+    // Simple summit flag.
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,4,6), this.material(0x55483b));
+    pole.position.set(0,21,-28.5); this.scene.add(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.2,1.1), new THREE.MeshBasicMaterial({ color: 0xf0a34c, side: THREE.DoubleSide }));
+    flag.position.set(1,22.1,-28.5); this.scene.add(flag);
+  }
+
+  private resize = () => {
+    const width = Math.max(1, this.options.container.clientWidth);
+    const height = Math.max(1, this.options.container.clientHeight);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height, false);
+  };
+
+  private keyDown = (event: KeyboardEvent) => {
+    if (['KeyW','KeyA','KeyS','KeyD','Space','KeyE','ShiftLeft','ShiftRight'].includes(event.code)) event.preventDefault();
+    this.keys.add(event.code);
+    if (event.code === 'Space' && !event.repeat) this.jumpQueued = true;
+  };
+  private keyUp = (event: KeyboardEvent) => { this.keys.delete(event.code); };
+
+  private requestPointer = () => {
+    if (this.renderer.domElement.requestPointerLock && !('ontouchstart' in window)) {
+      this.renderer.domElement.requestPointerLock();
+    }
+  };
+  private pointerLockChanged = () => { /* Pointer lock is optional; drag fallback remains enabled. */ };
+  private preventMenu = (event: Event) => event.preventDefault();
+  private mouseDown = (event: MouseEvent) => {
+    if (event.button === 2) { this.dragging = true; this.lastMouseX = event.clientX; this.lastMouseY = event.clientY; }
+  };
+  private mouseUp = () => { this.dragging = false; };
+  private mouseMove = (event: MouseEvent) => {
+    if (document.pointerLockElement === this.renderer.domElement) this.look(event.movementX, event.movementY);
+    else if (this.dragging) {
+      this.look(event.clientX - this.lastMouseX, event.clientY - this.lastMouseY);
+      this.lastMouseX = event.clientX; this.lastMouseY = event.clientY;
+    }
+  };
+  private touchStart = (event: TouchEvent) => {
+    if (event.touches.length) { this.dragging = true; this.lastMouseX = event.touches[0].clientX; this.lastMouseY = event.touches[0].clientY; }
+  };
+  private touchMove = (event: TouchEvent) => {
+    if (!this.dragging || !event.touches.length) return;
+    event.preventDefault();
+    const touch = event.touches[0];
+    this.look(touch.clientX - this.lastMouseX, touch.clientY - this.lastMouseY);
+    this.lastMouseX = touch.clientX; this.lastMouseY = touch.clientY;
+  };
+  private touchEnd = () => { this.dragging = false; };
+  private look(dx: number, dy: number) {
+    this.yaw -= dx * 0.0022;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0020, -1.48, 1.48);
+  }
+
+  private updateRemotes(players: PlayerState[]) {
+    const ids = new Set(players.map(player => player.id));
+    for (const [id, remote] of this.remotes) if (!ids.has(id)) {
+      this.scene.remove(remote.root); this.scene.remove(remote.name); this.remotes.delete(id);
+    }
+    for (const player of players.slice(0, 3)) {
+      let remote = this.remotes.get(player.id);
+      if (!remote) {
+        const root = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.72, 3, 6), this.material(0xe08b4d));
+        body.position.y = 0.82; root.add(body);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), this.material(0xf1c7a2));
+        head.position.y = 1.48; root.add(head);
+        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.48,0.58,0.25), this.material(0x3e6270));
+        pack.position.set(0,0.9,-0.28); root.add(pack);
+        const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 64;
+        const ctx = canvas.getContext('2d')!; ctx.fillStyle = '#102326'; ctx.fillRect(0,0,256,64);
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 30px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(player.name.slice(0,16),128,42);
+        const texture = new THREE.CanvasTexture(canvas);
+        const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true }));
+        label.scale.set(2.5,0.62,1);
+        this.scene.add(root,label);
+        remote = { root, target: new THREE.Vector3(), yaw: player.yaw, name: label };
+        this.remotes.set(player.id, remote);
+      }
+      remote.target.set(player.x, player.y - 1.7, player.z);
+      remote.yaw = player.yaw;
+      remote.root.userData.climbing = player.climbing;
+      remote.root.userData.fallen = player.fallen;
+    }
+  }
+
+  private update(dt: number) {
+    const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const wish = new THREE.Vector3();
+    if (this.keys.has('KeyW')) wish.add(forward);
+    if (this.keys.has('KeyS')) wish.sub(forward);
+    if (this.keys.has('KeyD')) wish.add(right);
+    if (this.keys.has('KeyA')) wish.sub(right);
+    if (wish.lengthSq() > 0) wish.normalize();
+
+    const eye = this.position.clone();
+    this.raycaster.set(eye, forward);
+    this.raycaster.far = 2.15;
+    const hit = this.raycaster.intersectObjects(this.climbables, false)[0];
+    const wantsGrab = this.keys.has('KeyE') || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    if (wantsGrab && hit && this.stamina > 1) {
+      if (!this.climbing) this.options.onToast('AGARRADO! Puxe para cima.');
+      this.climbing = true;
+      const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate();
+      const wallPoint = hit.point.clone().add(normal.multiplyScalar(0.62));
+      this.position.x = THREE.MathUtils.damp(this.position.x, wallPoint.x, 12, dt);
+      this.position.z = THREE.MathUtils.damp(this.position.z, wallPoint.z, 12, dt);
+      this.position.y += (wish.lengthSq() > 0 ? Math.max(0.7, -wish.z * 1.8 + wish.y) : 0.45) * dt;
+      this.velocity.set(0, 0, 0);
+      this.stamina = Math.max(0, this.stamina - 20 * dt);
+    } else {
+      if (this.climbing) this.velocity.y = Math.max(this.velocity.y, 1.6);
+      this.climbing = false;
+      this.stamina = Math.min(100, this.stamina + 13 * dt);
+      const speed = this.keys.has('ShiftLeft') ? 7.4 : 5.2;
+      this.velocity.x = THREE.MathUtils.damp(this.velocity.x, wish.x * speed, 9, dt);
+      this.velocity.z = THREE.MathUtils.damp(this.velocity.z, wish.z * speed, 9, dt);
+      this.velocity.y -= 18 * dt;
+      if (this.jumpQueued && this.position.y < 2.15) this.velocity.y = 7.4;
+      this.position.addScaledVector(this.velocity, dt);
+    }
+
+    this.jumpQueued = false;
+    if (this.position.y < 0.92 && this.position.z > 1) {
+      this.position.y = 0.92; this.velocity.y = 0;
+    }
+    if (this.position.y < -12 || this.fallen) {
+      this.fallen = true;
+      this.velocity.set(0,0,0);
+      this.options.onHint('Você caiu! Voltando ao último checkpoint…');
+      this.position.lerp(this.checkpoint, Math.min(1, dt * 2.2));
+      if (this.position.distanceTo(this.checkpoint) < 0.25) {
+        this.fallen = false; this.options.onToast('De volta à trilha!');
+      }
+    }
+
+    if (!this.checkpointReached && this.position.y > 7.8 && this.position.z < -7) {
+      this.checkpointReached = true;
+      this.checkpoint.set(0, 10.3, -9.7);
+      this.options.onCheckpoint('CHECKPOINT 01 · MEIO DA MONTANHA');
+      this.options.onToast('Checkpoint ativado!');
+    }
+    this.camera.position.copy(this.position);
+    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.options.onStamina(this.stamina);
+    const hint = this.climbing ? 'AGARRADO · W para subir · solte E para descansar' : hit ? 'E / SHIFT para agarrar a parede' : 'WASD mover · Mouse olhar · E agarrar · Espaço saltar';
+    if (hint !== this.lastHint) { this.lastHint = hint; this.options.onHint(hint); }
+
+    this.network.update({
+      x: this.position.x, y: this.position.y, z: this.position.z,
+      yaw: this.yaw, pitch: this.pitch, climbing: this.climbing, fallen: this.fallen
+    });
+  }
+
+  private animate = () => {
+    if (!this.running || this.disposed) return;
+    this.frame = requestAnimationFrame(this.animate);
+    const dt = Math.min(this.clock.getDelta(), 0.04);
+    this.update(dt);
+    for (const remote of this.remotes.values()) {
+      remote.root.position.lerp(remote.target, Math.min(1, dt * 12));
+      remote.root.rotation.y = remote.yaw;
+      remote.name.position.copy(remote.root.position).add(new THREE.Vector3(0,2.15,0));
+      const wobble = remote.root.userData.climbing ? Math.sin(performance.now() * 0.012) * 0.12 : 0;
+      remote.root.rotation.z = remote.root.userData.fallen ? 1.2 : wobble;
+    }
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  dispose() {
+    this.disposed = true; this.running = false; cancelAnimationFrame(this.frame);
+    this.network.dispose();
+    window.removeEventListener('resize', this.resize);
+    window.removeEventListener('keydown', this.keyDown);
+    window.removeEventListener('keyup', this.keyUp);
+    window.removeEventListener('mouseup', this.mouseUp);
+    window.removeEventListener('mousemove', this.mouseMove);
+    document.removeEventListener('pointerlockchange', this.pointerLockChanged);
+    this.renderer.domElement.removeEventListener('click', this.requestPointer);
+    this.renderer.domElement.removeEventListener('contextmenu', this.preventMenu);
+    this.renderer.domElement.removeEventListener('mousedown', this.mouseDown);
+    this.renderer.domElement.removeEventListener('touchstart', this.touchStart);
+    this.renderer.domElement.removeEventListener('touchmove', this.touchMove);
+    this.renderer.domElement.removeEventListener('touchend', this.touchEnd);
+    this.renderer.dispose();
+    this.options.container.innerHTML = '';
+  }
+}
