@@ -254,8 +254,8 @@ export class MountainGame {
 
     // Faróis de Pedra: cada um é um marco de progressão e ponto de recuperação.
     const beaconSites = [
-      new THREE.Vector3(0, 8.9, -9.7),
-      new THREE.Vector3(2.0, 15.0, -20.0),
+      new THREE.Vector3(1.9, 9.8, -10.6),
+      new THREE.Vector3(0, 16.3, -22.5),
       new THREE.Vector3(0, 19.0, -28.2)
     ];
     for (let i = 0; i < beaconSites.length; i++) {
