@@ -378,9 +378,16 @@ export class MountainGame {
       const wallPoint = hit.point.clone().add(normal.multiplyScalar(0.62));
       this.position.x = THREE.MathUtils.damp(this.position.x, wallPoint.x, 12, dt);
       this.position.z = THREE.MathUtils.damp(this.position.z, wallPoint.z, 12, dt);
-      this.position.y += (wish.lengthSq() > 0 ? Math.max(0.7, -wish.z * 1.8 + wish.y) : 0.45) * dt;
+
+      // Climbing uses deliberate inputs: W/S move vertically and A/D traverse the wall.
+      const climbUp = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0) - this.touchMoveY;
+      const climbSide = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0) + this.touchMoveX;
+      const wallTangent = new THREE.Vector3(-normal.z, 0, normal.x).normalize();
+      this.position.y += climbUp * 3.0 * dt;
+      this.position.addScaledVector(wallTangent, climbSide * 2.2 * dt);
       this.velocity.set(0, 0, 0);
-      this.stamina = Math.max(0, this.stamina - 20 * dt);
+      const climbingInput = Math.abs(climbUp) + Math.abs(climbSide);
+      this.stamina = Math.max(0, this.stamina - (climbingInput > 0.08 ? 20 : 5) * dt);
     } else {
       if (this.climbing) this.velocity.y = Math.max(this.velocity.y, 1.6);
       this.climbing = false;
