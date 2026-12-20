@@ -141,6 +141,19 @@ export class MountainGame {
     this.options.onToast('Expedição iniciada. Segure CORRER para ganhar velocidade; use AGARRAR nas beiradas.');
   }
 
+  private hitWorldNormal(hit: THREE.Intersection): THREE.Vector3 {
+    const normal = hit.face?.normal.clone() ?? new THREE.Vector3(0, 0, 1);
+    const worldMatrix = new THREE.Matrix4();
+    if (hit.object instanceof THREE.InstancedMesh && hit.instanceId !== undefined) {
+      const instanceMatrix = new THREE.Matrix4();
+      hit.object.getMatrixAt(hit.instanceId, instanceMatrix);
+      worldMatrix.multiplyMatrices(hit.object.matrixWorld, instanceMatrix);
+    } else {
+      worldMatrix.copy(hit.object.matrixWorld);
+    }
+    return normal.applyMatrix3(new THREE.Matrix3().getNormalMatrix(worldMatrix)).normalize();
+  }
+
   private material(color: number, roughness = 0.92) {
     const key = color.toString(16) + ':' + roughness.toFixed(2);
     let cached = this.materialCache.get(key);
@@ -278,8 +291,8 @@ export class MountainGame {
     // Linha alternativa pela cornija direita: mais larga, mas exige um salto lateral.
     this.addBlock(4.15, 17.45, -25.55, 2.1, 0.38, 2.7, 0x989b91, true);
     // SETOR 4 — plataforma final ampla; salto de entrada validado por folga vertical.
-    this.addBlock(0, 18.2, -26.4, 8.5, 0.7, 5.0, 0xd1c7aa);
-    this.addBlock(0, 19.0, -28.8, 5.2, 0.35, 1.2, 0x7e9b75);
+    this.addBlock(0, 18.2, -26.4, 8.5, 0.7, 5.0, 0xd1c7aa, true);
+    this.addBlock(0, 19.0, -28.8, 5.2, 0.35, 1.2, 0x7e9b75, true);
 
     // Faróis de Pedra: cada um é um marco de progressão e ponto de recuperação.
     const beaconSites = [
@@ -342,16 +355,14 @@ export class MountainGame {
     const holdDummy = new THREE.Object3D();
     for (let i = 0; i < climbingOutcrops.length; i++) {
       const [x, y, z, sx, sy, sz] = climbingOutcrops[i];
-      const holdScale = Math.max(sx, sy, sz);
       holdDummy.position.set(x, y, z);
-      // Escala uniforme e sem rotação mantém normais corretas no raycast instanciado.
-      holdDummy.scale.setScalar(holdScale);
+      holdDummy.scale.set(sx, sy, sz);
       holdDummy.rotation.set(0, 0, 0);
       holdDummy.updateMatrix();
       holdInstances.setMatrixAt(i, holdDummy.matrix);
       this.solidBounds.push(new THREE.Box3().setFromCenterAndSize(
         new THREE.Vector3(x, y, z),
-        new THREE.Vector3(sx * 1.8, sy * 1.8, sz * 1.8)
+        new THREE.Vector3(sx * 2, sy * 2, sz * 2)
       ));
     }
     holdInstances.instanceMatrix.needsUpdate = true;
@@ -664,9 +675,7 @@ export class MountainGame {
   }
 
   private findMantleTarget(hit: THREE.Intersection): THREE.Vector3 | null {
-    const normal = hit.face
-      ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
-      : new THREE.Vector3(0, 0, 1);
+    const normal = this.hitWorldNormal(hit);
     const feetHeight = this.position.y - 1.7;
     const probe = hit.point.clone().addScaledVector(normal, -0.55).add(new THREE.Vector3(0, 3.0, 0));
     this.floorRaycaster.set(probe, new THREE.Vector3(0, -1, 0));
@@ -781,9 +790,7 @@ export class MountainGame {
       if (!wasClimbing) { this.options.onToast('AGARRADO! Puxe para cima.'); this.playTone(240, 0.09); }
       this.climbing = true;
       if (hit) {
-        const targetNormal = hit.face
-          ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize()
-          : forward.clone().negate();
+        const targetNormal = hit.face ? this.hitWorldNormal(hit) : forward.clone().negate();
         const targetWallPoint = hit.point.clone().addScaledVector(targetNormal, 0.62);
         if (wasClimbing) {
           // Suaviza a troca entre faces e quinas para a pegada não dar trancos.
@@ -816,9 +823,7 @@ export class MountainGame {
       this.raycaster.far = 1.85;
       const supportHit = this.raycaster.intersectObjects(this.climbables, false)[0];
       if (supportHit) {
-        const supportNormal = supportHit.face
-          ? supportHit.face.normal.clone().transformDirection(supportHit.object.matrixWorld).normalize()
-          : this.climbNormal;
+        const supportNormal = supportHit.face ? this.hitWorldNormal(supportHit) : this.climbNormal;
         const supportBlend = 1 - Math.exp(-7.5 * dt);
         this.climbNormal.lerp(supportNormal, supportBlend).normalize();
         const supportPoint = supportHit.point.clone().addScaledVector(this.climbNormal, 0.62);
