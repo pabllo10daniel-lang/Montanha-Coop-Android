@@ -57,6 +57,8 @@ export class MountainGame {
   private sun = new THREE.DirectionalLight(0xffe5b5, 2.2);
   private cameraMode: 'first' | 'third' = 'first';
   private localAvatar = new THREE.Group();
+  private localArms: THREE.Mesh[] = [];
+  private localLegs: THREE.Mesh[] = [];
   private beacons: StoneBeacon[] = [];
   private jumpBuffer = 0;
   private coyoteTimer = 0;
@@ -326,9 +328,9 @@ export class MountainGame {
     const limbs = this.material(0x344b50);
     for (const side of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.48, 2, 6), limbs);
-      leg.position.set(side * 0.15, 0.28, 0); this.localAvatar.add(leg);
+      leg.position.set(side * 0.15, 0.28, 0); this.localAvatar.add(leg); this.localLegs.push(leg);
       const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.48, 2, 6), this.material(0xd18a4e));
-      arm.position.set(side * 0.38, 0.98, 0); arm.rotation.z = side * -0.18; this.localAvatar.add(arm);
+      arm.position.set(side * 0.38, 0.98, 0); arm.rotation.z = side * -0.18; this.localAvatar.add(arm); this.localArms.push(arm);
     }
     this.localAvatar.visible = false;
     this.scene.add(this.localAvatar);
@@ -854,12 +856,20 @@ export class MountainGame {
         : 0;
       const walkEffort = Math.min(1, Math.hypot(this.velocity.x, this.velocity.z) / 5.2);
       const stride = climbEffort * 0.78 + walkEffort * 0.42;
-      this.localAvatar.children.forEach((part, index) => {
-        if (index < 3) return;
-        const swing = Math.sin(motion + (index % 2 ? Math.PI : 0)) * stride;
-        part.rotation.x = swing;
-        if (index % 2 === 0) part.rotation.z = (index < 5 ? -1 : 1) * (this.climbing ? 0.78 : 0.08) * Math.max(0.15, stride);
+      this.localLegs.forEach((leg, index) => {
+        const phase = motion + (index === 0 ? Math.PI : 0);
+        leg.rotation.x = Math.sin(phase) * (this.climbing ? 0.34 : stride * 0.78);
+        leg.rotation.z = 0;
       });
+      this.localArms.forEach((arm, index) => {
+        const phase = motion + (index === 0 ? Math.PI : 0);
+        // Na corrida os braços contrabalançam as pernas; agarrado, alternam puxadas.
+        arm.rotation.x = this.climbing
+          ? -0.72 - Math.max(0.12, climbEffort) * (0.24 + Math.max(0, Math.sin(phase)) * 0.48)
+          : -Math.sin(phase) * stride * 0.82;
+        arm.rotation.z = (index === 0 ? 1 : -1) * (this.climbing ? 0.28 : 0.08);
+      });
+      this.localAvatar.position.y = this.position.y - 1.7 + (this.grounded && !this.climbing ? Math.abs(Math.sin(motion * 2)) * stride * 0.035 : 0);
       this.localAvatar.rotation.z = this.fallen ? 1.2 : this.climbing ? Math.sin(motion * 1.5) * 0.08 * climbEffort : 0;
     }
     for (const remote of this.remotes.values()) {
