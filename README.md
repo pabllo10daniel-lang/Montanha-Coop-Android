@@ -40,7 +40,7 @@ The local client automatically connects to `ws://localhost:2567`. Open another b
 
 The static web client and WebSocket server are separate services.
 
-1. Deploy this repository's Node service to a free Node host that supports long-lived WebSocket connections (for example Render, Railway, or Fly.io). Set the start command to `npm run server` and expose the assigned port through the `PORT` environment variable.
+1. Deploy this repository's Node service to a host that supports long-lived WebSocket connections (the included `render.yaml` configures Render). The server exposes `/health` for provider health checks and accepts WebSocket upgrades on the same port. Set the start command to `npm run server` and expose the assigned port through the `PORT` environment variable.
 2. In the browser client, add the WebSocket endpoint as a query parameter: `?server=wss://YOUR-WEBSOCKET-HOST`.
 3. Share the same client URL and room code with friends. The server limits each room to four players.
 
@@ -65,7 +65,7 @@ The included Web Build workflow runs TypeScript checking and Vite production bui
 
 ## Current prototype scope
 
-Included: low-poly mountain route, climbable block faces detected by raycast, stamina drain/recovery, jump impulse, checkpoint/respawn, first-person camera, remote player representations, room roster and 20 Hz position updates.
+Included: low-poly mountain route, camera-aimed climb raycasts, stamina drain/recovery, wall-jump impulse, solid block collision, platform landing, grounded checkpoint/respawn, summit completion, first-person camera, animated remote player representations, room roster and 20 Hz position updates.
 
 Physics are intentionally lightweight and arcade-like rather than a full rigid-body simulation. Remote players are interpolated capsule characters, not a full skeletal ragdoll. This keeps the prototype small enough for older mobile hardware and DeX.
 
