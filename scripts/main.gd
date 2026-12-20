@@ -5,6 +5,9 @@ const JOYSTICK_SCRIPT = preload("res://scripts/virtual_joystick.gd")
 
 var player: CharacterBody3D
 var terrain_noise := FastNoiseLite.new()
+var world_environment: WorldEnvironment
+var fog_warning_sent := false
+var victory_shown := false
 var stamina_bar: ProgressBar
 var objective_label: Label
 var beacon_label: Label
@@ -28,6 +31,14 @@ func _process(delta: float) -> void:
 	if not expedition_started or player == null:
 		return
 	elapsed += delta
+	if world_environment and world_environment.environment:
+		var fog_progress := clampf(elapsed / 720.0, 0.0, 1.0)
+		world_environment.environment.fog_density = lerpf(0.008, 0.026, fog_progress)
+		if fog_progress > 0.42 and not fog_warning_sent:
+			fog_warning_sent = true
+			toast_label.text = "A NÉVOA ESTÁ SUBINDO — NÃO PARE AGORA!"
+			toast_label.visible = true
+			get_tree().create_timer(4.0).timeout.connect(func(): toast_label.visible = false)
 	if player.global_position.y < -12.0:
 		player.global_position = checkpoint
 		player.velocity = Vector3.ZERO
@@ -41,6 +52,7 @@ func _process(delta: float) -> void:
 		if not beacon.lit and player.global_position.distance_to(beacon.position) < 3.1 and player.is_on_floor():
 			_activate_beacon(beacon)
 	if not victory_shown and lit_beacons == beacons.size() and player.global_position.z < -68.0 and player.global_position.y > 38.0:
+		victory_shown = true
 		victory_shown = true
 		objective_label.text = "CUME ALCANÇADO — VOCÊS CONSEGUIRAM!"
 		toast_label.text = "EXPEDIÇÃO CONCLUÍDA  •  %.1f MIN" % (elapsed / 60.0)
@@ -60,6 +72,7 @@ func _build_world() -> void:
 	terrain_noise.fractal_octaves = 4
 	terrain_noise.fractal_gain = 0.48
 	var world := WorldEnvironment.new()
+	world_environment = world
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
