@@ -707,11 +707,23 @@ export class MountainGame {
       this.grounded = t >= 1;
       if (t >= 1) this.mantle = null;
     } else if (holdingEdge && (hit || this.climbing) && this.stamina > 1 && !this.jumpQueued) {
-      if (!this.climbing) { this.options.onToast('AGARRADO! Puxe para cima.'); this.playTone(240, 0.09); }
+      const wasClimbing = this.climbing;
+      if (!wasClimbing) { this.options.onToast('AGARRADO! Puxe para cima.'); this.playTone(240, 0.09); }
       this.climbing = true;
       if (hit) {
-        this.climbNormal.copy(hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate()).normalize();
-        this.climbWallPoint.copy(hit.point).addScaledVector(this.climbNormal, 0.62);
+        const targetNormal = hit.face
+          ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize()
+          : forward.clone().negate();
+        const targetWallPoint = hit.point.clone().addScaledVector(targetNormal, 0.62);
+        if (wasClimbing) {
+          // Suaviza a troca entre faces e quinas para a pegada não dar trancos.
+          const gripBlend = 1 - Math.exp(-10 * dt);
+          this.climbNormal.lerp(targetNormal, gripBlend).normalize();
+          this.climbWallPoint.lerp(targetWallPoint, gripBlend);
+        } else {
+          this.climbNormal.copy(targetNormal);
+          this.climbWallPoint.copy(targetWallPoint);
+        }
       }
       this.position.x = THREE.MathUtils.damp(this.position.x, this.climbWallPoint.x, 12, dt);
       this.position.z = THREE.MathUtils.damp(this.position.z, this.climbWallPoint.z, 12, dt);
