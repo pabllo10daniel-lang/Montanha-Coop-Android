@@ -455,9 +455,10 @@ export class MountainGame {
   }
 
   private update(dt: number) {
-    this.yaw += this.lookYawVelocity;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + this.lookPitchVelocity, -1.28, 1.28);
     const damping = Math.exp(-13 * dt);
+    const appliedLook = 1 - damping;
+    this.yaw += this.lookYawVelocity * appliedLook;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + this.lookPitchVelocity * appliedLook, -1.28, 1.28);
     this.lookYawVelocity *= damping; this.lookPitchVelocity *= damping;
     const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
