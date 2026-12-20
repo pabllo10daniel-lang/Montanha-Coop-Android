@@ -691,10 +691,15 @@ export class MountainGame {
         this.velocity.set(0, 0, 0);
         this.options.onToast('PUXADA! Subindo pela beirada.');
       } else {
-        this.velocity.copy(forward).multiplyScalar(1.1);
-        this.velocity.y = 6.2;
-        this.position.y += 0.28;
-        this.options.onToast('IMPULSO! Procure uma beirada acima.');
+        // Sem uma borda livre para içar o corpo, o salto de parede precisa
+        // afastar o jogador da rocha e dar altura suficiente para procurar
+        // outro apoio — não lançá-lo na direção arbitrária da câmera.
+        this.velocity.copy(this.climbNormal).multiplyScalar(2.25);
+        this.velocity.addScaledVector(forward, 0.45);
+        this.velocity.y = 6.45;
+        this.position.addScaledVector(this.climbNormal, 0.16);
+        this.position.y += 0.22;
+        this.options.onToast('IMPULSO DE PAREDE · procure outro apoio!');
       }
     }
 
@@ -703,6 +708,9 @@ export class MountainGame {
       const t = THREE.MathUtils.clamp(this.mantle.elapsed / this.mantle.duration, 0, 1);
       const eased = t * t * (3 - 2 * t);
       this.position.lerpVectors(this.mantle.from, this.mantle.to, eased);
+      // Pequeno arco vertical dá espaço visual ao corpo ao passar pela quina,
+      // sem alterar os pontos inicial/final nem atravessar a plataforma no fim.
+      this.position.y += Math.sin(Math.PI * t) * 0.24;
       this.velocity.set(0, 0, 0);
       this.climbing = false;
       this.grounded = t >= 1;
