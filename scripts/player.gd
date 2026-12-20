@@ -23,6 +23,8 @@ var right_arm: MeshInstance3D
 var left_leg: MeshInstance3D
 var right_leg: MeshInstance3D
 var animation_clock := 0.0
+var camera_bob := 0.0
+var landing_impact := 0.0
 
 func _ready() -> void:
 	floor_snap_length = 0.42
@@ -184,10 +186,13 @@ func _physics_process(delta: float) -> void:
 	var wall := get_world_3d().direct_space_state.intersect_ray(query)
 	var wants_grab := Input.is_action_pressed("grab")
 	var was_climbing := climbing
-	climbing = wants_grab and not wall.is_empty() and stamina > 0.5
+	var valid_climb_surface := not wall.is_empty() and wall.normal.y < 0.72
+	climbing = wants_grab and valid_climb_surface and stamina > 0.5
 	sprinting = Input.is_action_pressed("sprint") and move_input.length() > 0.15 and not climbing
 	if climbing:
 		wall_normal = wall.normal
+		var facing_yaw := atan2(-wall_normal.x, -wall_normal.z)
+		rotation.y = lerp_angle(rotation.y, facing_yaw, minf(1.0, delta * 12.0))
 		var wall_right := Vector3.UP.cross(wall_normal).normalized()
 		var climb_velocity := wall_right * move_input.x * CLIMB_SPEED
 		climb_velocity += Vector3.UP * (-move_input.y) * CLIMB_SPEED
@@ -226,12 +231,29 @@ func _physics_process(delta: float) -> void:
 		stamina = minf(100.0, stamina + 19.0 * delta)
 	if sprinting:
 		stamina = maxf(0.0, stamina - 10.0 * delta)
+	var was_on_floor := is_on_floor()
 	move_and_slide()
+	if not was_on_floor and is_on_floor() and velocity.y < -5.0:
+		landing_impact = clampf(absf(velocity.y) / 22.0, 0.0, 0.42)
 	_update_animation(move_input)
+	_update_camera_effects(delta, move_input)
 	if global_position.y < -18.0:
 		global_position = Vector3(0, 3.0, 12.0)
 		velocity = Vector3.ZERO
 		stamina = maxf(35.0, stamina)
+
+
+func _update_camera_effects(delta: float, move_input: Vector2) -> void:
+	var target_fov := 82.0 if sprinting else 76.0
+	if climbing:
+		target_fov = 73.0
+	camera.fov = lerpf(camera.fov, target_fov, minf(1.0, delta * 4.5))
+	var moving_on_ground := move_input.length() > 0.12 and is_on_floor() and not climbing
+	var bob_speed := 13.0 if sprinting else 9.0
+	camera_bob = lerpf(camera_bob, 0.045 if moving_on_ground else 0.0, minf(1.0, delta * 7.0))
+	landing_impact = move_toward(landing_impact, 0.0, delta * 1.8)
+	var base_height := 1.62 if first_person else 1.38
+	camera_pivot.position.y = base_height + sin(animation_clock * bob_speed) * camera_bob - landing_impact
 
 func _update_animation(move_input: Vector2) -> void:
 	var moving := move_input.length() > 0.12
