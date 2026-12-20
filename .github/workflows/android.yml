@@ -2,6 +2,15 @@ name: Build Android APK
 
 on:
   push:
+    branches: [ main, rebuild/organic-mountain-v2 ]
+    paths:
+      - 'project.godot'
+      - 'export_presets.cfg'
+      - 'Main.tscn'
+      - 'icon.svg'
+      - 'scripts/**'
+      - '.github/workflows/android.yml'
+  pull_request:
     branches: [ main ]
     paths:
       - 'project.godot'

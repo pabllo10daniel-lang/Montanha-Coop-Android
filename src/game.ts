@@ -243,24 +243,83 @@ export class MountainGame {
     this.walkables.push(ground);
     this.cameraObstacles.push(ground);
 
-    // Broad stepped ridge: visible faces are climbable and arranged as a readable route.
-    const ridgeGeometry = new THREE.ConeGeometry(16, 31, 7, 8);
-    const ridgePositions = ridgeGeometry.attributes.position;
-    const altitudeColors: number[] = [];
-    const low = new THREE.Color(0x647454), mid = new THREE.Color(0x77766c), high = new THREE.Color(0xd9e2df);
-    for (let i = 0; i < ridgePositions.count; i++) {
-      const t = THREE.MathUtils.clamp((ridgePositions.getY(i) + 15.5) / 31, 0, 1);
-      const color = t < 0.48 ? low.clone().lerp(mid, t / 0.48) : mid.clone().lerp(high, (t - 0.48) / 0.52);
-      altitudeColors.push(color.r, color.g, color.b);
+    // MASSIF V2 — terreno contínuo em malha de altura, sem cone ou pirâmide.
+    // A silhueta é formada por ombros, cristas e vales com ruído determinístico.
+    const terrainWidth = 76;
+    const terrainDepth = 92;
+    const terrainSegmentsX = 84;
+    const terrainSegmentsZ = 104;
+    const terrainGeometry = new THREE.PlaneGeometry(terrainWidth, terrainDepth, terrainSegmentsX, terrainSegmentsZ);
+    terrainGeometry.rotateX(-Math.PI / 2);
+    const terrainPositions = terrainGeometry.attributes.position;
+    const terrainColors: number[] = [];
+    const lowRock = new THREE.Color(0x52634b);
+    const forestRock = new THREE.Color(0x65715b);
+    const bareRock = new THREE.Color(0x77766d);
+    const snowRock = new THREE.Color(0xd7dedb);
+    const fract = (v: number) => v - Math.floor(v);
+    const noise = (x: number, z: number) =>
+      Math.sin(x * 0.31 + Math.sin(z * 0.17) * 1.8) * 0.48 +
+      Math.sin(z * 0.47 - x * 0.13) * 0.31 +
+      Math.sin((x + z) * 0.91) * 0.14 +
+      (fract(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) - 0.5) * 0.14;
+    for (let i = 0; i < terrainPositions.count; i++) {
+      const x = terrainPositions.getX(i);
+      const z = terrainPositions.getZ(i) - 43;
+      const nx = x / 22.5;
+      const nz = z / 29.0;
+      const radial = nx * nx * 0.78 + nz * nz;
+      const massif = Math.exp(-radial * 0.92);
+      const ridgeNoise = noise(x, z);
+      const shoulder = Math.pow(Math.max(0, massif), 0.78);
+      const spine = Math.max(0, Math.sin(x * 0.19 + z * 0.075 + ridgeNoise * 1.7));
+      const brokenRidge = Math.pow(spine, 5) * shoulder * 2.15;
+      const gullies = Math.abs(Math.sin(x * 0.23 - z * 0.11 + ridgeNoise)) * shoulder * 0.9;
+      const height = Math.max(0, shoulder * (22.8 + ridgeNoise * 1.45) + brokenRidge - gullies);
+      terrainPositions.setY(i, height - 0.18);
+      const altitude = THREE.MathUtils.clamp(height / 23.5, 0, 1);
+      const color = altitude < 0.22
+        ? lowRock.clone().lerp(forestRock, altitude / 0.22)
+        : altitude < 0.66
+          ? forestRock.clone().lerp(bareRock, (altitude - 0.22) / 0.44)
+          : bareRock.clone().lerp(snowRock, (altitude - 0.66) / 0.34);
+      const variation = 0.92 + (ridgeNoise + 0.7) * 0.085;
+      color.multiplyScalar(variation);
+      terrainColors.push(color.r, color.g, color.b);
     }
-    ridgeGeometry.setAttribute('color', new THREE.Float32BufferAttribute(altitudeColors, 3));
-    const ridge = new THREE.Mesh(ridgeGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }));
-    ridge.position.set(0, 14.8, -13); ridge.rotation.y = 0.18; this.scene.add(ridge);
-    ridge.updateMatrixWorld(true);
-    this.ridgeCollider = ridge;
-    this.cameraObstacles.push(ridge);
-    // The mountain is real gameplay geometry, not just a backdrop: allow grabbing its faces.
-    this.climbables.push(ridge as ClimbSurface);
+    terrainGeometry.setAttribute('color', new THREE.Float32BufferAttribute(terrainColors, 3));
+    terrainGeometry.computeVertexNormals();
+    const massif = new THREE.Mesh(
+      terrainGeometry,
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0.0 })
+    );
+    massif.position.set(0, 0, 0);
+    massif.receiveShadow = false;
+    massif.castShadow = false;
+    this.scene.add(massif);
+    massif.updateMatrixWorld(true);
+    this.ridgeCollider = massif;
+    this.cameraObstacles.push(massif);
+    this.climbables.push(massif as ClimbSurface);
+
+    // Contrafortes laterais quebram a silhueta e criam rotas alternativas.
+    const spurMaterial = new THREE.MeshStandardMaterial({ color: 0x77766d, roughness: 0.98, flatShading: true });
+    const spurs = [
+      { x: -18, y: 7.0, z: -24, sx: 9.0, sy: 15.0, sz: 13.0, rot: -0.22 },
+      { x: 17, y: 9.0, z: -32, sx: 10.0, sy: 19.0, sz: 15.0, rot: 0.31 },
+      { x: -11, y: 12.0, z: -47, sx: 8.0, sy: 17.0, sz: 11.0, rot: 0.18 },
+      { x: 11, y: 14.0, z: -52, sx: 8.5, sy: 18.0, sz: 12.0, rot: -0.28 }
+    ];
+    for (const spur of spurs) {
+      const rock = new THREE.DodecahedronGeometry(1, 1);
+      const mesh = new THREE.Mesh(rock, spurMaterial);
+      mesh.position.set(spur.x, spur.y, spur.z);
+      mesh.scale.set(spur.sx, spur.sy, spur.sz);
+      mesh.rotation.y = spur.rot;
+      this.scene.add(mesh);
+      this.cameraObstacles.push(mesh);
+      this.climbables.push(mesh as ClimbSurface);
+    }
 
     // SETOR 1 — trilha inicial: degraus largos para ensinar corrida, salto e agarrar.
     // SETOR 2 — paredão com desvios: alternância lateral de apoios, sem saltos cegos.
@@ -407,18 +466,53 @@ export class MountainGame {
   }
 
   private createLocalAvatar() {
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.72, 3, 7), this.material(0xd18a4e));
-    body.position.y = 0.86; this.localAvatar.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), this.material(0xe7b994));
-    head.position.y = 1.52; this.localAvatar.add(head);
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.24), this.material(0x42616a));
-    pack.position.set(0, 0.94, -0.28); this.localAvatar.add(pack);
-    const limbs = this.material(0x344b50);
+    // Explorador com silhueta legível: jaqueta, calça, capacete, mochila,
+    // arnês e equipamento de escalada. Geometrias simples para manter o mobile leve.
+    const jacket = this.material(0x2f6870, 0.78);
+    const jacketDark = this.material(0x24474f, 0.84);
+    const skin = this.material(0xd49a73, 0.88);
+    const trousers = this.material(0x35454a, 0.94);
+    const gear = this.material(0xc58b48, 0.76);
+    const packMat = this.material(0x9b563b, 0.86);
+    const metal = new THREE.MeshStandardMaterial({ color: 0xb9c5bd, roughness: 0.45, metalness: 0.48 });
+    const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
+      this.localAvatar.add(mesh); return mesh;
+    };
+
+    const torso = add(new THREE.CapsuleGeometry(0.31, 0.66, 4, 8), jacket, 0, 0.91, 0);
+    torso.rotation.z = -0.025;
+    add(new THREE.SphereGeometry(0.235, 12, 9), skin, 0, 1.53, 0.015);
+    // Capacete de resgate e lanterna frontal.
+    add(new THREE.SphereGeometry(0.265, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), gear, 0, 1.69, 0.015);
+    add(new THREE.BoxGeometry(0.22, 0.055, 0.12), metal, 0, 1.59, 0.205);
+    const lamp = add(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffe4a3, emissive: 0xffb34c, emissiveIntensity: 1.8 }), 0, 1.63, 0.25);
+    lamp.scale.set(1, 0.8, 0.65);
+
+    // Mochila técnica com bolso superior, fivelas e corda enrolada.
+    add(new THREE.BoxGeometry(0.48, 0.59, 0.27), packMat, 0, 0.98, -0.29);
+    add(new THREE.BoxGeometry(0.34, 0.2, 0.29), gear, 0, 1.29, -0.3);
+    add(new THREE.BoxGeometry(0.12, 0.25, 0.035), jacketDark, -0.16, 0.99, -0.435);
+    add(new THREE.BoxGeometry(0.12, 0.25, 0.035), jacketDark, 0.16, 0.99, -0.435);
+    const rope = add(new THREE.TorusGeometry(0.17, 0.035, 5, 12), gear, 0, 0.88, -0.48);
+    rope.rotation.x = Math.PI / 2;
+    // Arnês e mosquetões visíveis no peito/cintura.
+    add(new THREE.TorusGeometry(0.3, 0.035, 5, 14, Math.PI), gear, 0, 0.58, 0.02);
+    add(new THREE.BoxGeometry(0.11, 0.08, 0.06), metal, -0.16, 0.62, 0.18);
+    add(new THREE.BoxGeometry(0.11, 0.08, 0.06), metal, 0.16, 0.62, 0.18);
+
     for (const side of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.48, 2, 6), limbs);
-      leg.position.set(side * 0.15, 0.28, 0); this.localAvatar.add(leg); this.localLegs.push(leg);
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.48, 2, 6), this.material(0xd18a4e));
-      arm.position.set(side * 0.38, 0.98, 0); arm.rotation.z = side * -0.18; this.localAvatar.add(arm); this.localArms.push(arm);
+      const leg = add(new THREE.CapsuleGeometry(0.125, 0.48, 3, 7), trousers, side * 0.15, 0.29, 0);
+      this.localLegs.push(leg);
+      add(new THREE.BoxGeometry(0.22, 0.14, 0.34), jacketDark, side * 0.15, 0.075, 0.055);
+      const arm = add(new THREE.CapsuleGeometry(0.105, 0.49, 3, 7), jacket, side * 0.37, 0.98, 0);
+      arm.rotation.z = side * -0.2;
+      this.localArms.push(arm);
+      add(new THREE.SphereGeometry(0.105, 8, 6), skin, side * 0.38, 0.62, 0.02);
+      // Luva, cotoveleira e faixa refletiva.
+      add(new THREE.SphereGeometry(0.105, 8, 6), jacketDark, side * 0.38, 0.57, 0.02);
+      add(new THREE.TorusGeometry(0.11, 0.018, 4, 8), gear, side * 0.37, 1.02, 0);
     }
     this.localAvatar.visible = false;
     this.scene.add(this.localAvatar);
@@ -638,32 +732,23 @@ export class MountainGame {
 
   private resolveHorizontalCollision() {
     const radius = 0.36;
-    // Resolve against the cone in its own rotated coordinate system. A world-space
-    // circle drifted away from the visible ridge after its 0.18 rad rotation, leaving
-    // triangular gaps where players could slip through the mountain.
-    const feetHeight = this.position.y - 1.7;
-    const nearLedge = this.solidBounds.some(bounds =>
-      this.position.x >= bounds.min.x - 0.45 && this.position.x <= bounds.max.x + 0.45 &&
-      this.position.z >= bounds.min.z - 0.45 && this.position.z <= bounds.max.z + 0.45 &&
-      feetHeight >= bounds.max.y - 0.3 && feetHeight <= bounds.max.y + 1.15
-    );
-    if (this.ridgeCollider && !nearLedge) {
+    // Colisão com o novo terreno contínuo: consulta a altura real da malha
+    // no ponto do jogador. A antiga fórmula radial do cone foi removida.
+    if (this.ridgeCollider && !this.climbing) {
       this.ridgeCollider.updateMatrixWorld(true);
-      const localPlayer = this.ridgeCollider.worldToLocal(this.position.clone());
-      const coneRadius = THREE.MathUtils.clamp((15.5 - localPlayer.y) / 31 * 16, 0, 16);
-      const radial = Math.hypot(localPlayer.x, localPlayer.z);
-      if (coneRadius > 0.5 && radial < coneRadius + radius) {
-        const push = coneRadius + radius - radial;
-        const inv = 1 / Math.max(0.001, radial);
-        const before = this.ridgeCollider.localToWorld(new THREE.Vector3(localPlayer.x, localPlayer.y, localPlayer.z));
-        const after = this.ridgeCollider.localToWorld(new THREE.Vector3(
-          localPlayer.x + localPlayer.x * inv * push,
-          localPlayer.y,
-          localPlayer.z + localPlayer.z * inv * push
-        ));
-        this.position.add(after.sub(before));
-        this.velocity.x = 0;
-        this.velocity.z = 0;
+      this.floorRaycaster.set(
+        new THREE.Vector3(this.position.x, 42, this.position.z),
+        new THREE.Vector3(0, -1, 0)
+      );
+      this.floorRaycaster.far = 48;
+      const terrainHit = this.floorRaycaster.intersectObject(this.ridgeCollider, false)[0];
+      if (terrainHit) {
+        const feetHeight = this.position.y - 1.7;
+        if (feetHeight < terrainHit.point.y + 0.08 && feetHeight > terrainHit.point.y - 2.4) {
+          this.position.y = terrainHit.point.y + 1.7;
+          if (this.velocity.y < 0) this.velocity.y = 0;
+          this.grounded = true;
+        }
       }
     }
     const feet = this.position.y - 1.7;
