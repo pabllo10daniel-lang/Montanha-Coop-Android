@@ -137,8 +137,17 @@ export class MountainGame {
     this.cameraObstacles.push(ground);
 
     // Broad stepped ridge: visible faces are climbable and arranged as a readable route.
-    const rock = this.material(0x77766c);
-    const ridge = new THREE.Mesh(new THREE.ConeGeometry(16, 31, 7, 5), rock);
+    const ridgeGeometry = new THREE.ConeGeometry(16, 31, 7, 8);
+    const ridgePositions = ridgeGeometry.attributes.position;
+    const altitudeColors: number[] = [];
+    const low = new THREE.Color(0x647454), mid = new THREE.Color(0x77766c), high = new THREE.Color(0xd9e2df);
+    for (let i = 0; i < ridgePositions.count; i++) {
+      const t = THREE.MathUtils.clamp((ridgePositions.getY(i) + 15.5) / 31, 0, 1);
+      const color = t < 0.48 ? low.clone().lerp(mid, t / 0.48) : mid.clone().lerp(high, (t - 0.48) / 0.52);
+      altitudeColors.push(color.r, color.g, color.b);
+    }
+    ridgeGeometry.setAttribute('color', new THREE.Float32BufferAttribute(altitudeColors, 3));
+    const ridge = new THREE.Mesh(ridgeGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }));
     ridge.position.set(0, 14.8, -13); ridge.rotation.y = 0.18; this.scene.add(ridge);
     this.cameraObstacles.push(ridge);
     // The mountain is real gameplay geometry, not just a backdrop: allow grabbing its faces.
@@ -392,9 +401,9 @@ export class MountainGame {
     const dz = this.position.z - ridgeCenterZ;
     const radial = Math.hypot(dx, dz);
     const nearLedge = this.solidBounds.some(bounds =>
-      this.position.x >= bounds.min.x - 1.15 && this.position.x <= bounds.max.x + 1.15 &&
-      this.position.z >= bounds.min.z - 1.15 && this.position.z <= bounds.max.z + 1.15 &&
-      feetHeight >= bounds.min.y - 1.0 && feetHeight <= bounds.max.y + 2.4
+      this.position.x >= bounds.min.x - 0.45 && this.position.x <= bounds.max.x + 0.45 &&
+      this.position.z >= bounds.min.z - 0.45 && this.position.z <= bounds.max.z + 0.45 &&
+      feetHeight >= bounds.max.y - 0.3 && feetHeight <= bounds.max.y + 1.15
     );
     if (!nearLedge && coneRadius > 0.5 && radial < coneRadius + radius) {
       const push = coneRadius + radius - radial;
@@ -460,7 +469,7 @@ export class MountainGame {
     }
 
     if (wantsGrab && hit && this.stamina > 1 && !this.jumpQueued) {
-      if (!this.climbing) this.options.onToast('AGARRADO! Puxe para cima.');
+      if (!this.climbing) { this.options.onToast('AGARRADO! Puxe para cima.'); this.playTone(240, 0.09); }
       this.climbing = true;
       const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate();
       const wallPoint = hit.point.clone().add(normal.multiplyScalar(0.62));
@@ -495,6 +504,9 @@ export class MountainGame {
       this.velocity.y -= 18 * dt;
       this.position.addScaledVector(this.velocity, dt);
       this.resolveHorizontalCollision();
+      if (this.grounded && Math.hypot(this.velocity.x, this.velocity.z) > 1.0 && this.elapsed - this.lastStepSound > 0.38) {
+        this.lastStepSound = this.elapsed; this.playTone(92, 0.045);
+      }
 
       // Land on the top faces of ledges and checkpoint platforms; falling off still matters.
       this.grounded = false;
