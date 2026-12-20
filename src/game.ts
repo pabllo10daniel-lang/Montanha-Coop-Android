@@ -27,6 +27,7 @@ export class MountainGame {
   private walkables: THREE.Object3D[] = [];
   private cameraObstacles: THREE.Object3D[] = [];
   private solidBounds: THREE.Box3[] = [];
+  private materialCache = new Map<string, THREE.MeshStandardMaterial>();
   private floorRaycaster = new THREE.Raycaster();
   private remotes = new Map<string, { root: THREE.Group; target: THREE.Vector3; yaw: number; name: THREE.Sprite; limbs: THREE.Mesh[] }>();
   private network: CoopNetwork;
@@ -92,7 +93,7 @@ export class MountainGame {
   constructor(options: GameOptions) {
     this.options = options;
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'low-power', alpha: false });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, navigator.maxTouchPoints > 0 ? 1.5 : 2));
     this.renderer.shadowMap.enabled = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -141,7 +142,13 @@ export class MountainGame {
   }
 
   private material(color: number, roughness = 0.92) {
-    return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
+    const key = color.toString(16) + ':' + roughness.toFixed(2);
+    let cached = this.materialCache.get(key);
+    if (!cached) {
+      cached = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
+      this.materialCache.set(key, cached);
+    }
+    return cached;
   }
 
   private addBlock(x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number, climbable = false) {
@@ -240,8 +247,10 @@ export class MountainGame {
     // The mountain is real gameplay geometry, not just a backdrop: allow grabbing its faces.
     this.climbables.push(ridge as ClimbSurface);
 
-    // Trilha principal redesenhada para ser legível e realmente escalável:
-    // plataformas mais largas, apoios sobrepostos e mudanças de direção graduais.
+    // SETOR 1 — trilha inicial: degraus largos para ensinar corrida, salto e agarrar.
+    // SETOR 2 — paredão com desvios: alternância lateral de apoios, sem saltos cegos.
+    // SETOR 3 — ponte/cornija de vento: travessia estreita com duas linhas possíveis.
+    // SETOR 4 — subida final: plataformas largas antes do farol do cume.
     const route = [
       [0, 0.85, 4.0, 9.0, 1.7, 5.0, 0x77786b],
       [-2.4, 2.45, 0.2, 7.2, 1.65, 4.6, 0x827e72],
@@ -262,6 +271,13 @@ export class MountainGame {
     // Side boulders and a narrow bridge make route choices visible.
     this.addBlock(-8, 2.0, -4, 3.8, 3.8, 3.8, 0x77766e, true);
     this.addBlock(7.2, 5.4, -9, 3.2, 4.5, 3.0, 0x77766e, true);
+    // Cornija de vento (setor 3): dois apoios escalonados formam uma travessia
+    // curta. Cada intervalo é inferior a 1,3 m de altura e tem área de aterrissagem.
+    this.addBlock(-1.45, 16.55, -24.35, 2.8, 0.42, 3.0, 0xb5b2a5, true);
+    this.addBlock(1.35, 17.15, -25.15, 2.8, 0.42, 3.0, 0xaaa99f, true);
+    // Linha alternativa pela cornija direita: mais larga, mas exige um salto lateral.
+    this.addBlock(4.15, 17.45, -25.55, 2.1, 0.38, 2.7, 0x989b91, true);
+    // SETOR 4 — plataforma final ampla; salto de entrada validado por folga vertical.
     this.addBlock(0, 18.2, -26.4, 8.5, 0.7, 5.0, 0xd1c7aa);
     this.addBlock(0, 19.0, -28.8, 5.2, 0.35, 1.2, 0x7e9b75);
 
