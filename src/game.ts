@@ -372,13 +372,30 @@ export class MountainGame {
     this.climbables.push(holdInstances as unknown as ClimbSurface);
     this.cameraObstacles.push(holdInstances);
 
-    // A few low-poly pines frame the starting area.
-    for (const [x,z] of [[-8,5],[8,4],[-11,-8],[11,-13]] as number[][]) {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.28,2.2,5), this.material(0x5a4633));
-      trunk.position.set(x,1.1,z); this.scene.add(trunk);
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.5,3.4,6), this.material(0x355d49));
-      crown.position.set(x,3.2,z); this.scene.add(crown);
+    // Árvores do acampamento em duas malhas instanciadas: oito objetos viram duas chamadas.
+    const treeSites = [[-8,5],[8,4],[-11,-8],[11,-13]] as const;
+    const trunkInstances = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.18,0.28,2.2,5), this.material(0x5a4633), treeSites.length
+    );
+    const crownInstances = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(1.5,3.4,6), this.material(0x355d49), treeSites.length
+    );
+    const treeMatrix = new THREE.Object3D();
+    for (let i = 0; i < treeSites.length; i++) {
+      const [x,z] = treeSites[i];
+      treeMatrix.position.set(x,1.1,z);
+      treeMatrix.rotation.set(0, (i % 4) * 0.72, 0);
+      treeMatrix.scale.setScalar(1);
+      treeMatrix.updateMatrix();
+      trunkInstances.setMatrixAt(i, treeMatrix.matrix);
+      treeMatrix.position.set(x,3.2,z);
+      treeMatrix.scale.set(1 + (i % 2) * 0.08, 1, 1 + (i % 3) * 0.06);
+      treeMatrix.updateMatrix();
+      crownInstances.setMatrixAt(i, treeMatrix.matrix);
     }
+    trunkInstances.instanceMatrix.needsUpdate = true;
+    crownInstances.instanceMatrix.needsUpdate = true;
+    this.scene.add(trunkInstances, crownInstances);
 
     // Simple summit flag.
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,4,6), this.material(0x55483b));
