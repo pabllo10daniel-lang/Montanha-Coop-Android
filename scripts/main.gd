@@ -80,29 +80,30 @@ func _build_world() -> void:
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.055, 0.13, 0.24)
-	sky_material.sky_horizon_color = Color(0.57, 0.72, 0.77)
+	sky_material.sky_top_color = Color(0.025, 0.065, 0.13)
+	sky_material.sky_horizon_color = Color(0.34, 0.48, 0.53)
 	sky_material.ground_bottom_color = Color(0.12, 0.17, 0.15)
 	sky_material.ground_horizon_color = Color(0.39, 0.48, 0.43)
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.72
+	environment.ambient_light_energy = 0.52
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 1.15
+	environment.tonemap_exposure = 0.98
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.59, 0.68, 0.67)
+	environment.fog_light_color = Color(0.43, 0.52, 0.54)
 	environment.fog_density = 0.008
 	world.environment = environment
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, -32, 0)
-	sun.light_energy = 1.35
+	sun.light_energy = 1.08
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 85.0
 	add_child(sun)
 	_build_terrain()
 	_build_forest()
+	_build_distant_peaks()
 	_build_rock_formations()
 	_build_route()
 	_build_beacons()
@@ -182,46 +183,93 @@ func _add_terrain_vertex(tool: SurfaceTool, point: Vector3) -> void:
 	tool.add_vertex(point)
 
 func _build_forest() -> void:
-	# MultiMesh: 52 árvores em apenas dois lotes de desenho.
+	# Pinheiros alpinos em camadas, com escala controlada e copas menos artificiais.
 	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.11
-	trunk_mesh.bottom_radius = 0.2
-	trunk_mesh.height = 1.7
-	var crown_mesh := CylinderMesh.new()
-	crown_mesh.top_radius = 0.0
-	crown_mesh.bottom_radius = 1.25
-	crown_mesh.height = 4.1
-	crown_mesh.radial_segments = 7
+	trunk_mesh.top_radius = 0.075
+	trunk_mesh.bottom_radius = 0.13
+	trunk_mesh.height = 1.15
+	trunk_mesh.radial_segments = 6
+	var tiers: Array[CylinderMesh] = []
+	for tier in range(3):
+		var crown := CylinderMesh.new()
+		crown.top_radius = 0.0
+		crown.bottom_radius = [0.72, 0.58, 0.42][tier]
+		crown.height = [1.55, 1.42, 1.25][tier]
+		crown.radial_segments = 7
+		tiers.append(crown)
 	var trunks_multi := MultiMesh.new()
 	trunks_multi.transform_format = MultiMesh.TRANSFORM_3D
 	trunks_multi.mesh = trunk_mesh
-	var crowns_multi := MultiMesh.new()
-	crowns_multi.transform_format = MultiMesh.TRANSFORM_3D
-	crowns_multi.mesh = crown_mesh
+	var tier_multis: Array[MultiMesh] = []
+	for crown_mesh in tiers:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = crown_mesh
+		tier_multis.append(batch)
 	var tree_data: Array[Dictionary] = []
-	for i in range(52):
-		var x := -29.0 + float((i * 17) % 58)
-		var z := 17.0 - float((i * 13) % 37)
+	for i in range(76):
+		var x := -34.0 + float((i * 23) % 68)
+		var z := 18.0 - float((i * 17) % 48)
 		var ground_y := _mountain_height(x, z)
-		if ground_y <= 5.0:
-			tree_data.append({"x": x, "y": ground_y, "z": z, "scale": 0.82 + float(i % 5) * 0.09, "rotation": float(i) * 1.71})
+		if ground_y <= 7.0:
+			tree_data.append({"x": x, "y": ground_y, "z": z, "scale": 0.62 + float(i % 6) * 0.075, "rotation": float(i) * 1.71})
 	trunks_multi.instance_count = tree_data.size()
-	crowns_multi.instance_count = tree_data.size()
+	for batch in tier_multis:
+		batch.instance_count = tree_data.size()
 	for i in range(tree_data.size()):
 		var data: Dictionary = tree_data[i]
 		var origin := Vector3(data.x, data.y, data.z)
-		trunks_multi.set_instance_transform(i, Transform3D(Basis.IDENTITY, origin + Vector3.UP * 0.85))
 		var scale := float(data.scale)
-		var basis := Basis(Vector3.UP, float(data.rotation)).scaled(Vector3.ONE * scale)
-		crowns_multi.set_instance_transform(i, Transform3D(basis, origin + Vector3.UP * 2.45 * scale))
+		var rotation := float(data.rotation)
+		var basis := Basis(Vector3.UP, rotation).scaled(Vector3.ONE * scale)
+		trunks_multi.set_instance_transform(i, Transform3D(basis, origin + Vector3.UP * 0.58 * scale))
+		for tier in range(3):
+			var tier_y := [1.18, 1.78, 2.34][tier] * scale
+			var tier_basis := Basis(Vector3.UP, rotation + float(tier) * 0.31).scaled(Vector3.ONE * scale)
+			tier_multis[tier].set_instance_transform(i, Transform3D(tier_basis, origin + Vector3.UP * tier_y))
 	var trunks := MultiMeshInstance3D.new()
 	trunks.multimesh = trunks_multi
-	trunks.material_override = _material(Color(0.24, 0.16, 0.1))
+	trunks.material_override = _material(Color(0.19, 0.13, 0.095))
 	add_child(trunks)
-	var crowns := MultiMeshInstance3D.new()
-	crowns.multimesh = crowns_multi
-	crowns.material_override = _material(Color(0.11, 0.25, 0.17))
-	add_child(crowns)
+	var foliage_colors := [Color(0.075, 0.19, 0.15), Color(0.09, 0.24, 0.18), Color(0.13, 0.29, 0.22)]
+	for tier in range(3):
+		var foliage := MultiMeshInstance3D.new()
+		foliage.multimesh = tier_multis[tier]
+		foliage.material_override = _material(foliage_colors[tier])
+		add_child(foliage)
+
+func _build_distant_peaks() -> void:
+	# Silhuetas alpinas ao fundo para dar profundidade e escala ao vale.
+	var peak_data := [
+		Vector3(-48, 2, -103), Vector3(-31, -1, -116), Vector3(-13, 3, -124),
+		Vector3(12, 0, -121), Vector3(34, 2, -113), Vector3(53, -2, -101)
+	]
+	for i in range(peak_data.size()):
+		var p: Vector3 = peak_data[i]
+		var height := 27.0 + float((i * 7) % 13)
+		var radius := 13.0 + float(i % 3) * 3.0
+		var peak := MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.0
+		cone.bottom_radius = radius
+		cone.height = height
+		cone.radial_segments = 7
+		peak.mesh = cone
+		peak.position = p + Vector3.UP * height * 0.5
+		peak.rotation = Vector3(0.0, float(i) * 0.43, float(i % 2) * 0.035)
+		peak.material_override = _material(Color(0.24, 0.31, 0.32) if i % 2 == 0 else Color(0.29, 0.34, 0.34))
+		add_child(peak)
+		var snow := MeshInstance3D.new()
+		var cap := CylinderMesh.new()
+		cap.top_radius = 0.0
+		cap.bottom_radius = radius * 0.43
+		cap.height = height * 0.28
+		cap.radial_segments = 7
+		snow.mesh = cap
+		snow.position = p + Vector3.UP * (height * 0.86)
+		snow.rotation = peak.rotation
+		snow.material_override = _material(Color(0.72, 0.79, 0.78))
+		add_child(snow)
 
 func _build_rock_formations() -> void:
 	# Rochas decorativas agrupadas por material: 34 instâncias em três lotes.
