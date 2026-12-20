@@ -26,6 +26,8 @@ wss.on('connection', socket => {
     let message;
     try { message = JSON.parse(raw.toString()); } catch { return; }
     if (message.type === 'join') {
+      // A socket may join only once; repeated join frames must not leave ghost players.
+      if (socket.playerId) return;
       const code = String(message.room || 'PICO-01').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
       const name = String(message.name || 'Escalador').replace(/[<>]/g, '').slice(0, 16) || 'Escalador';
       let room = rooms.get(code);
