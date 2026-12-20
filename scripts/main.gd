@@ -179,52 +179,74 @@ func _add_terrain_vertex(tool: SurfaceTool, point: Vector3) -> void:
 	tool.add_vertex(point)
 
 func _build_forest() -> void:
-	var trunk_material := _material(Color(0.24, 0.16, 0.1))
-	var leaf_material := _material(Color(0.11, 0.25, 0.17))
+	# MultiMesh: 52 árvores em apenas dois lotes de desenho.
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.11
+	trunk_mesh.bottom_radius = 0.2
+	trunk_mesh.height = 1.7
+	var crown_mesh := CylinderMesh.new()
+	crown_mesh.top_radius = 0.0
+	crown_mesh.bottom_radius = 1.25
+	crown_mesh.height = 4.1
+	crown_mesh.radial_segments = 7
+	var trunks_multi := MultiMesh.new()
+	trunks_multi.transform_format = MultiMesh.TRANSFORM_3D
+	trunks_multi.mesh = trunk_mesh
+	var crowns_multi := MultiMesh.new()
+	crowns_multi.transform_format = MultiMesh.TRANSFORM_3D
+	crowns_multi.mesh = crown_mesh
+	var tree_data: Array[Dictionary] = []
 	for i in range(52):
 		var x := -29.0 + float((i * 17) % 58)
 		var z := 17.0 - float((i * 13) % 37)
 		var ground_y := _mountain_height(x, z)
-		if ground_y > 5.0:
-			continue
-		var tree := Node3D.new()
-		tree.position = Vector3(x, ground_y, z)
-		tree.rotation.y = float(i) * 1.71
-		var trunk := MeshInstance3D.new()
-		var trunk_mesh := CylinderMesh.new()
-		trunk_mesh.top_radius = 0.11
-		trunk_mesh.bottom_radius = 0.2
-		trunk_mesh.height = 1.7
-		trunk.mesh = trunk_mesh
-		trunk.position.y = 0.85
-		trunk.material_override = trunk_material
-		tree.add_child(trunk)
-		for tier in range(3):
-			var crown := MeshInstance3D.new()
-			var crown_mesh := PrismMesh.new()
-			crown_mesh.size = Vector3(2.2 - tier * 0.38, 2.4, 2.2 - tier * 0.38)
-			crown.mesh = crown_mesh
-			crown.position.y = 1.9 + float(tier) * 0.72
-			crown.material_override = leaf_material
-			tree.add_child(crown)
-		add_child(tree)
+		if ground_y <= 5.0:
+			tree_data.append({"x": x, "y": ground_y, "z": z, "scale": 0.82 + float(i % 5) * 0.09, "rotation": float(i) * 1.71})
+	trunks_multi.instance_count = tree_data.size()
+	crowns_multi.instance_count = tree_data.size()
+	for i in range(tree_data.size()):
+		var data: Dictionary = tree_data[i]
+		var origin := Vector3(data.x, data.y, data.z)
+		trunks_multi.set_instance_transform(i, Transform3D(Basis.IDENTITY, origin + Vector3.UP * 0.85))
+		var scale := float(data.scale)
+		var basis := Basis(Vector3.UP, float(data.rotation)).scaled(Vector3.ONE * scale)
+		crowns_multi.set_instance_transform(i, Transform3D(basis, origin + Vector3.UP * 2.45 * scale))
+	var trunks := MultiMeshInstance3D.new()
+	trunks.multimesh = trunks_multi
+	trunks.material_override = _material(Color(0.24, 0.16, 0.1))
+	add_child(trunks)
+	var crowns := MultiMeshInstance3D.new()
+	crowns.multimesh = crowns_multi
+	crowns.material_override = _material(Color(0.11, 0.25, 0.17))
+	add_child(crowns)
 
 func _build_rock_formations() -> void:
-	var rock_materials := [_material(Color(0.36, 0.36, 0.33)), _material(Color(0.43, 0.42, 0.38)), _material(Color(0.52, 0.51, 0.46))]
-	for i in range(34):
-		var x := -22.0 + float((i * 19) % 44)
-		var z := -8.0 - float((i * 23) % 66)
-		var y := _mountain_height(x, z)
-		var rock := MeshInstance3D.new()
-		var rock_mesh := SphereMesh.new()
-		rock_mesh.radial_segments = 7
-		rock_mesh.rings = 4
-		rock.mesh = rock_mesh
-		rock.position = Vector3(x, y + 0.55, z)
-		rock.scale = Vector3(1.4 + float(i % 4) * 0.45, 1.0 + float(i % 3) * 0.7, 1.2 + float(i % 5) * 0.3)
-		rock.rotation = Vector3(float(i % 3) * 0.2, float(i) * 0.8, float(i % 4) * 0.12)
-		rock.material_override = rock_materials[i % rock_materials.size()]
-		add_child(rock)
+	# Rochas decorativas agrupadas por material: 34 instâncias em três lotes.
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radial_segments = 7
+	rock_mesh.rings = 4
+	var palette := [Color(0.36, 0.36, 0.33), Color(0.43, 0.42, 0.38), Color(0.52, 0.51, 0.46)]
+	for group_index in range(3):
+		var transforms: Array[Transform3D] = []
+		for i in range(34):
+			if i % 3 != group_index:
+				continue
+			var x := -22.0 + float((i * 19) % 44)
+			var z := -8.0 - float((i * 23) % 66)
+			var y := _mountain_height(x, z)
+			var scale := Vector3(1.4 + float(i % 4) * 0.45, 1.0 + float(i % 3) * 0.7, 1.2 + float(i % 5) * 0.3)
+			var basis := Basis.from_euler(Vector3(float(i % 3) * 0.2, float(i) * 0.8, float(i % 4) * 0.12)).scaled(scale)
+			transforms.append(Transform3D(basis, Vector3(x, y + 0.55, z)))
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.mesh = rock_mesh
+		multimesh.instance_count = transforms.size()
+		for i in range(transforms.size()):
+			multimesh.set_instance_transform(i, transforms[i])
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = multimesh
+		instance.material_override = _material(palette[group_index])
+		add_child(instance)
 
 func _add_ledge(x: float, z: float, size: Vector3, color: Color) -> void:
 	var y := _mountain_height(x, z) + size.y * 0.5 + 0.22
