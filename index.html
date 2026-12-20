@@ -12,8 +12,8 @@
       <div id="game"></div>
       <div id="menu" class="panel">
         <div class="eyebrow">EXPEDIÇÃO COOPERATIVA</div>
-        <h1>MONTANHA<br /><span>COOP</span></h1>
-        <p>Suba. Segure firme. Não deixe ninguém para trás.</p>
+        <h1>ECO DO<br /><span>PICO</span></h1>
+        <p>Reacenda os Faróis de Pedra antes que a névoa cubra a base.</p>
         <label for="player-name">Seu nome</label>
         <input id="player-name" maxlength="16" value="Escalador" autocomplete="nickname" />
         <label for="room-code">Código da sala</label>
@@ -27,9 +27,12 @@
         <div class="stamina"><div class="stamina-label"><span>FÔLEGO</span><b id="stamina-value">100%</b></div><div class="stamina-track"><div id="stamina-fill"></div></div></div>
         <div class="hint" id="hint">WASD mover · Mouse olhar · E agarrar · Espaço saltar</div>
         <div class="checkpoint" id="checkpoint">BASE DA MONTANHA</div>
+        <div class="expedition-stats"><span>FARÓIS <b id="beacon-count">0/3</b></span><span id="timer">00:00</span></div>
         <button id="camera-mode" type="button" aria-label="Alternar câmera">CÂMERA · V</button>
+        <button id="mute-audio" type="button" data-muted="false">ÁUDIO · ON</button>
         <button id="leave" type="button">SAIR</button>
       </div>
+      <div id="victory" class="victory hidden"><div class="eyebrow">ECO DO PICO</div><h2>FARÓIS ACESOS</h2><p>Você venceu a névoa e alcançou o cume.</p><b id="victory-time">00:00</b><button id="restart" class="primary" type="button">JOGAR NOVAMENTE</button></div>
       <div id="toast" class="toast hidden"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
