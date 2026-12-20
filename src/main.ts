@@ -11,6 +11,12 @@ const leaveButton = $('leave') as HTMLButtonElement;
 const cameraButton = $('camera-mode') as HTMLButtonElement;
 const copyButton = $('copy-room') as HTMLButtonElement;
 const toast = $('toast');
+const muteButton = $('mute-audio') as HTMLButtonElement;
+const victory = $('victory');
+const restartButton = $('restart');
+const timerLabel = $('timer');
+let startedAt = 0;
+let timerFrame = 0;
 let game: MountainGame | null = null;
 let toastTimer = 0;
 
@@ -40,6 +46,8 @@ playButton.addEventListener('click', () => {
   hud.classList.remove('hidden');
   $('hud-room').textContent = room;
   cameraButton.textContent = 'CÂMERA · 1ª PESSOA';
+  startedAt = performance.now();
+  timerFrame = window.setInterval(() => { const seconds = Math.floor((performance.now() - startedAt) / 1000); timerLabel.textContent = `${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`; }, 500);
   game = new MountainGame({
     container: $('game'),
     name: playerName,
@@ -56,16 +64,21 @@ playButton.addEventListener('click', () => {
     onHint: message => $('hint').textContent = message,
     onCheckpoint: message => $('checkpoint').textContent = message,
     onToast: notify,
-    onCameraMode: mode => cameraButton.textContent = mode === 'third' ? 'CÂMERA · 3ª PESSOA' : 'CÂMERA · 1ª PESSOA'
+    onCameraMode: mode => cameraButton.textContent = mode === 'third' ? 'CÂMERA · 3ª PESSOA' : 'CÂMERA · 1ª PESSOA',
+    onBeacon: (lit, total) => $('beacon-count').textContent = `${lit}/${total}`,
+    onVictory: seconds => { $('victory-time').textContent = `${Math.floor(seconds/60)}m ${seconds%60}s`; victory.classList.remove('hidden'); }
   });
   game.start();
 });
 
 cameraButton.addEventListener('click', () => game?.toggleCamera());
+muteButton.addEventListener('click', () => { const muted = muteButton.dataset.muted !== 'true'; muteButton.dataset.muted = String(muted); muteButton.textContent = muted ? 'ÁUDIO · OFF' : 'ÁUDIO · ON'; game?.setMuted(muted); });
+restartButton.addEventListener('click', () => { victory.classList.add('hidden'); leaveButton.click(); playButton.click(); });
 
 leaveButton.addEventListener('click', () => {
   game?.dispose();
   game = null;
+  window.clearInterval(timerFrame);
   hud.classList.add('hidden');
   menu.classList.remove('hidden');
 });
