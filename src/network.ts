@@ -47,6 +47,11 @@ export class CoopNetwork {
   private receive(raw: string) {
     try {
       const message = JSON.parse(raw) as { type: string; players?: PlayerState[]; player?: PlayerState; id?: string };
+      if (message.type === 'full') {
+        this.opts.onStatus('Sala cheia (máx. 4)', this.peers.size + 1);
+        this.socket?.close(1008, 'Sala cheia');
+        return;
+      }
       if (message.type === 'roster' && message.players) {
         this.peers.clear();
         for (const player of message.players) if (player.id !== this.playerId) this.peers.set(player.id, player);
