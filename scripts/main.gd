@@ -403,6 +403,7 @@ func _build_hud() -> void:
 	_add_action_button("CORRER", "sprint", Vector2(-126, -212), Vector2(108, 48), Color(0.2, 0.35, 0.36))
 	_add_action_button("AGARRAR", "grab", Vector2(-126, -154), Vector2(108, 52), Color(0.65, 0.39, 0.2))
 	_add_action_button("PULAR", "jump", Vector2(-126, -92), Vector2(108, 52), Color(0.26, 0.49, 0.42))
+	_add_camera_button()
 	start_overlay = Control.new()
 	start_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
@@ -448,6 +449,22 @@ func _build_hud() -> void:
 	content.add_child(start_button)
 	start_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	layer.add_child(start_overlay)
+
+func _add_camera_button() -> void:
+	var button := Button.new()
+	button.text = "1ª / 3ª PESSOA"
+	button.anchor_left = 1.0
+	button.anchor_right = 1.0
+	button.anchor_top = 0.0
+	button.anchor_bottom = 0.0
+	button.offset_left = -174
+	button.offset_right = -18
+	button.offset_top = 18
+	button.offset_bottom = 62
+	button.add_theme_font_size_override("font_size", 12)
+	button.add_theme_stylebox_override("normal", _panel_style(Color(0.08, 0.17, 0.2, 0.88)))
+	button.pressed.connect(player.toggle_camera_mode)
+	hud_root.add_child(button)
 
 func _add_action_button(caption: String, action: String, offset: Vector2, size: Vector2, color: Color) -> void:
 	var button := Button.new()
