@@ -72,6 +72,7 @@ export class MountainGame {
   private lookPitchVelocity = 0;
   private windOscillator: OscillatorNode | null = null;
   private windGain: GainNode | null = null;
+  private ridgeCollider: THREE.Mesh | null = null;
 
   constructor(options: GameOptions) {
     this.options = options;
@@ -156,6 +157,8 @@ export class MountainGame {
     ridgeGeometry.setAttribute('color', new THREE.Float32BufferAttribute(altitudeColors, 3));
     const ridge = new THREE.Mesh(ridgeGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96 }));
     ridge.position.set(0, 14.8, -13); ridge.rotation.y = 0.18; this.scene.add(ridge);
+    ridge.updateMatrixWorld(true);
+    this.ridgeCollider = ridge;
     this.cameraObstacles.push(ridge);
     // The mountain is real gameplay geometry, not just a backdrop: allow grabbing its faces.
     this.climbables.push(ridge as ClimbSurface);
@@ -417,27 +420,33 @@ export class MountainGame {
 
   private resolveHorizontalCollision() {
     const radius = 0.36;
-    // Radial collision for the low-poly cone ridge. Its Box3 would block the whole
-    // mountain, so use the cone profile and leave the authored ledges accessible.
-    const ridgeCenterX = 0;
-    const ridgeCenterZ = -13;
+    // Resolve against the cone in its own rotated coordinate system. A world-space
+    // circle drifted away from the visible ridge after its 0.18 rad rotation, leaving
+    // triangular gaps where players could slip through the mountain.
     const feetHeight = this.position.y - 1.7;
-    const coneRadius = THREE.MathUtils.clamp((30.3 - feetHeight) / 31 * 16, 0, 16);
-    const dx = this.position.x - ridgeCenterX;
-    const dz = this.position.z - ridgeCenterZ;
-    const radial = Math.hypot(dx, dz);
     const nearLedge = this.solidBounds.some(bounds =>
       this.position.x >= bounds.min.x - 0.45 && this.position.x <= bounds.max.x + 0.45 &&
       this.position.z >= bounds.min.z - 0.45 && this.position.z <= bounds.max.z + 0.45 &&
       feetHeight >= bounds.max.y - 0.3 && feetHeight <= bounds.max.y + 1.15
     );
-    if (!nearLedge && coneRadius > 0.5 && radial < coneRadius + radius) {
-      const push = coneRadius + radius - radial;
-      const inv = 1 / Math.max(0.001, radial);
-      this.position.x += dx * inv * push;
-      this.position.z += dz * inv * push;
-      this.velocity.x = 0;
-      this.velocity.z = 0;
+    if (this.ridgeCollider && !nearLedge) {
+      this.ridgeCollider.updateMatrixWorld(true);
+      const localPlayer = this.ridgeCollider.worldToLocal(this.position.clone());
+      const coneRadius = THREE.MathUtils.clamp((15.5 - localPlayer.y) / 31 * 16, 0, 16);
+      const radial = Math.hypot(localPlayer.x, localPlayer.z);
+      if (coneRadius > 0.5 && radial < coneRadius + radius) {
+        const push = coneRadius + radius - radial;
+        const inv = 1 / Math.max(0.001, radial);
+        const before = this.ridgeCollider.localToWorld(new THREE.Vector3(localPlayer.x, localPlayer.y, localPlayer.z));
+        const after = this.ridgeCollider.localToWorld(new THREE.Vector3(
+          localPlayer.x + localPlayer.x * inv * push,
+          localPlayer.y,
+          localPlayer.z + localPlayer.z * inv * push
+        ));
+        this.position.add(after.sub(before));
+        this.velocity.x = 0;
+        this.velocity.z = 0;
+      }
     }
     const feet = this.position.y - 1.7;
     const head = this.position.y + 0.12;
