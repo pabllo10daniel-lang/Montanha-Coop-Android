@@ -68,6 +68,10 @@ export class MountainGame {
   private audioContext: AudioContext | null = null;
   private muted = false;
   private lastStepSound = 0;
+  private lookYawVelocity = 0;
+  private lookPitchVelocity = 0;
+  private windOscillator: OscillatorNode | null = null;
+  private windGain: GainNode | null = null;
 
   constructor(options: GameOptions) {
     this.options = options;
@@ -106,6 +110,7 @@ export class MountainGame {
     this.running = true;
     this.network.connect();
     this.network.start();
+    this.startWind();
     this.animate();
     this.options.onToast('Expedição iniciada. Boa escalada!');
   }
@@ -328,8 +333,22 @@ export class MountainGame {
     }
   };
   private look(dx: number, dy: number) {
-    this.yaw -= dx * 0.0022;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0020, -1.28, 1.28);
+    this.lookYawVelocity -= dx * 0.0022;
+    this.lookPitchVelocity -= dy * 0.0020;
+  }
+
+  private startWind() {
+    try {
+      const AudioCtor = window.AudioContext;
+      if (!AudioCtor) return;
+      this.audioContext ??= new AudioCtor();
+      this.windOscillator = this.audioContext.createOscillator();
+      this.windGain = this.audioContext.createGain();
+      this.windOscillator.type = 'sine'; this.windOscillator.frequency.value = 58;
+      this.windGain.gain.value = this.muted ? 0 : 0.006;
+      this.windOscillator.connect(this.windGain); this.windGain.connect(this.audioContext.destination);
+      this.windOscillator.start();
+    } catch { /* vento é apenas ambiente opcional */ }
   }
 
   private playTone(frequency: number, duration: number) {
@@ -350,7 +369,10 @@ export class MountainGame {
     } catch { /* áudio é opcional; falha não pode interromper a partida */ }
   }
 
-  setMuted(value: boolean) { this.muted = value; }
+  setMuted(value: boolean) {
+    this.muted = value;
+    if (this.windGain && this.audioContext) this.windGain.gain.setTargetAtTime(value ? 0 : 0.006, this.audioContext.currentTime, 0.08);
+  }
 
   private updateRemotes(players: PlayerState[]) {
     const ids = new Set(players.map(player => player.id));
@@ -433,6 +455,10 @@ export class MountainGame {
   }
 
   private update(dt: number) {
+    this.yaw += this.lookYawVelocity;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + this.lookPitchVelocity, -1.28, 1.28);
+    const damping = Math.exp(-13 * dt);
+    this.lookYawVelocity *= damping; this.lookPitchVelocity *= damping;
     const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const wish = new THREE.Vector3();
@@ -650,6 +676,7 @@ export class MountainGame {
     this.renderer.domElement.removeEventListener('touchstart', this.touchStart);
     this.renderer.domElement.removeEventListener('touchmove', this.touchMove);
     this.renderer.domElement.removeEventListener('touchend', this.touchEnd);
+    this.windOscillator?.stop();
     this.audioContext?.close();
     this.renderer.dispose();
     this.options.container.innerHTML = '';
