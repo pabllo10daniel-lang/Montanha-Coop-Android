@@ -94,6 +94,13 @@ export class MountainGame {
     });
     this.buildWorld();
     this.createLocalAvatar();
+    // Em telas touch, a terceira pessoa é o padrão: o jogador enxerga o corpo,
+    // os apoios e a distância até a próxima plataforma sem precisar adivinhar.
+    if (navigator.maxTouchPoints > 0) {
+      this.cameraMode = 'third';
+      this.localAvatar.visible = true;
+      this.options.onCameraMode('third');
+    }
     this.camera.rotation.order = 'YXZ';
     this.resize();
     window.addEventListener('resize', this.resize);
@@ -220,15 +227,17 @@ export class MountainGame {
     // The mountain is real gameplay geometry, not just a backdrop: allow grabbing its faces.
     this.climbables.push(ridge as ClimbSurface);
 
+    // Trilha principal redesenhada para ser legível e realmente escalável:
+    // plataformas mais largas, apoios sobrepostos e mudanças de direção graduais.
     const route = [
-      [0, 1.0, 3.5, 7, 2, 2.5, 0x77786b],
-      [-2.8, 2.8, 0, 4.8, 2.4, 2.2, 0x827e72],
-      [1.8, 5.0, -3.0, 5.4, 2.2, 2.4, 0x74776d],
-      [-1.5, 7.2, -7.0, 5.0, 2.0, 2.2, 0x888477],
-      [2.0, 9.3, -11.0, 5.4, 2.0, 2.5, 0x77776c],
-      [-1.0, 11.5, -15.0, 5.2, 2.0, 2.3, 0x8a8374],
-      [2.0, 13.7, -19.0, 5.5, 2.0, 2.5, 0x77786d],
-      [0, 16.0, -23.0, 7, 2.0, 3.0, 0x8b897c]
+      [0, 0.85, 4.0, 9.0, 1.7, 5.0, 0x77786b],
+      [-2.4, 2.45, 0.2, 7.2, 1.65, 4.6, 0x827e72],
+      [1.9, 4.35, -3.1, 7.6, 1.7, 4.8, 0x74776d],
+      [-1.7, 6.35, -6.8, 7.8, 1.7, 4.8, 0x888477],
+      [1.9, 8.45, -10.6, 8.0, 1.7, 5.0, 0x77776c],
+      [-1.5, 10.55, -14.5, 7.8, 1.7, 4.8, 0x8a8374],
+      [1.8, 12.7, -18.4, 8.0, 1.7, 5.0, 0x77786d],
+      [0, 15.0, -22.5, 9.5, 1.8, 6.0, 0x8b897c]
     ] as const;
     for (const [x,y,z,sx,sy,sz,color] of route) {
       this.addBlock(x,y,z,sx,sy,sz,color,true);
@@ -643,19 +652,29 @@ export class MountainGame {
       if (this.climbing) this.velocity.y = Math.max(this.velocity.y, 1.6);
       this.climbing = false;
       const movingFast = wish.lengthSq() > 0.02 && sprinting;
-      if (movingFast) this.stamina = Math.max(0, this.stamina - 12 * dt);
-      else if (this.grounded || this.beacons.some(beacon => this.position.distanceTo(beacon.position) < 3.2)) this.stamina = Math.min(100, this.stamina + 18 * dt);
-      else this.stamina = Math.min(100, this.stamina + 5 * dt);
+      if (movingFast) this.stamina = Math.max(0, this.stamina - 10 * dt);
+      else if (this.grounded || this.beacons.some(beacon => this.position.distanceTo(beacon.position) < 3.8)) this.stamina = Math.min(100, this.stamina + 23 * dt);
+      else this.stamina = Math.min(100, this.stamina + 8 * dt);
       if (!wallJump) {
-        const speed = sprinting && this.stamina > 5 ? 7.2 : 5.2;
-        this.velocity.x = THREE.MathUtils.damp(this.velocity.x, wish.x * speed, 9, dt);
-        this.velocity.z = THREE.MathUtils.damp(this.velocity.z, wish.z * speed, 9, dt);
+        // Aceleração separada no chão e no ar: controle responsivo sem sensação de gelo.
+        const onGround = this.grounded;
+        const speed = sprinting && this.stamina > 4 ? 8.0 : 6.0;
+        const acceleration = onGround ? 15 : 5.5;
+        const targetX = wish.x * speed;
+        const targetZ = wish.z * speed;
+        this.velocity.x = THREE.MathUtils.damp(this.velocity.x, targetX, acceleration, dt);
+        this.velocity.z = THREE.MathUtils.damp(this.velocity.z, targetZ, acceleration, dt);
+        if (wish.lengthSq() < 0.002 && onGround) {
+          this.velocity.x = THREE.MathUtils.damp(this.velocity.x, 0, 20, dt);
+          this.velocity.z = THREE.MathUtils.damp(this.velocity.z, 0, 20, dt);
+        }
         if (this.jumpBuffer > 0 && (this.grounded || this.coyoteTimer > 0)) {
-          // Saltos normais têm custo leve; o jogador ainda consegue escapar com pouco fôlego.
-          const jumpPower = this.stamina >= 8 ? 7.4 : 6.1;
-          this.stamina = Math.max(0, this.stamina - 8);
+          // Salto mais previsível, com buffer e coyote time reais.
+          const jumpPower = this.stamina >= 8 ? 7.8 : 6.4;
+          this.stamina = Math.max(0, this.stamina - 7);
           this.velocity.y = jumpPower;
           this.grounded = false; this.coyoteTimer = 0; this.jumpBuffer = 0;
+          this.playTone(180, 0.07);
         }
       }
       this.velocity.y -= 18 * dt;
@@ -672,10 +691,15 @@ export class MountainGame {
         this.floorRaycaster.far = 2.05;
         const floorHit = this.floorRaycaster.intersectObjects(this.walkables, false)
           .find(candidate => candidate.face && candidate.face.normal.clone().transformDirection(candidate.object.matrixWorld).y > 0.65);
-        if (floorHit && this.position.y - floorHit.point.y <= 2.0) {
+        if (floorHit && this.position.y - floorHit.point.y <= 2.15) {
+          const fallSpeed = Math.abs(this.velocity.y);
           this.position.y = floorHit.point.y + 1.7;
           this.velocity.y = 0;
           this.grounded = true;
+          if (fallSpeed > 8.5) {
+            this.options.onToast('POUSO PESADO · cuidado com as quedas!');
+            this.playTone(72, 0.12);
+          }
         }
       }
     }
