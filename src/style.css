@@ -71,3 +71,9 @@
   #leave{top:10px;right:calc(12px + env(safe-area-inset-right))}
   .checkpoint{top:58px}
 }
+
+/* Corrida por pressão contínua no mobile: controle dedicado sem ocupar o joystick. */
+.touch-actions .touch-sprint{background:#263e3bdf;color:#f3d8a8;border-color:#d8a66b88}
+.touch-actions .touch-sprint:active{background:#d8a66b;color:#17211e}
+@media(max-width:600px){.touch-actions{gap:9px}.touch-actions button{height:48px}}
+@media(orientation:landscape) and (max-height:520px){.touch-actions{right:12px;bottom:10px;gap:6px}.touch-actions button{width:76px;height:42px;font-size:9px}.touch-stick{width:98px;height:98px;left:12px;bottom:10px}}
