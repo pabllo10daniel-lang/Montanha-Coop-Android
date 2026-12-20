@@ -75,7 +75,7 @@ playButton.addEventListener('click', () => {
     onToast: notify,
     onCameraMode: mode => cameraButton.textContent = mode === 'third' ? 'CÂMERA · 3ª PESSOA' : 'CÂMERA · 1ª PESSOA',
     onBeacon: (lit, total) => $('beacon-count').textContent = `${lit}/${total}`,
-    onVictory: seconds => { $('victory-time').textContent = `${Math.floor(seconds/60)}m ${seconds%60}s`; victory.classList.remove('hidden'); }
+    onVictory: seconds => { $('victory-time').textContent = `${Math.floor(seconds/60)}m ${seconds%60}s`; $('victory-time').classList.toggle('hidden', !timerEnabled.checked); victory.classList.remove('hidden'); }
   });
   game.start();
 });
