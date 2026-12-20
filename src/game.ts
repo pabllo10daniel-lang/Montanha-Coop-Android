@@ -303,6 +303,31 @@ export class MountainGame {
     this.scene.add(outcrops);
     this.cameraObstacles.push(outcrops);
 
+    // Apoios naturais de escalada nas laterais da rota principal.
+    // Cada rocha é uma superfície real de agarrar, com colisão e obstrução de câmera,
+    // não apenas decoração. Geometria low-poly simples para manter poucas chamadas.
+    const climbingOutcrops = [
+      [-5.4, 3.2, -2.6, 1.65, 1.25, 1.35, 0.24, -0.38, 0.16],
+      [5.1, 6.1, -7.8, 1.55, 1.5, 1.25, -0.18, 0.52, -0.22],
+      [-5.0, 9.0, -12.8, 1.8, 1.35, 1.45, 0.31, -0.44, 0.18],
+      [4.8, 12.0, -17.3, 1.7, 1.45, 1.35, -0.22, 0.36, -0.28]
+    ] as const;
+    for (const [x, y, z, sx, sy, sz, rx, ry, rz] of climbingOutcrops) {
+      const rock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(1, 0),
+        this.material(0x77786f)
+      );
+      rock.position.set(x, y, z);
+      rock.scale.set(sx, sy, sz);
+      rock.rotation.set(rx, ry, rz);
+      rock.userData.climbable = true;
+      rock.updateMatrixWorld(true);
+      this.scene.add(rock);
+      this.climbables.push(rock as ClimbSurface);
+      this.cameraObstacles.push(rock);
+      this.solidBounds.push(new THREE.Box3().setFromObject(rock));
+    }
+
     // A few low-poly pines frame the starting area.
     for (const [x,z] of [[-8,5],[8,4],[-11,-8],[11,-13]] as number[][]) {
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.28,2.2,5), this.material(0x5a4633));
