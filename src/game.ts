@@ -21,6 +21,7 @@ export class MountainGame {
   private raycaster = new THREE.Raycaster();
   private climbables: ClimbSurface[] = [];
   private walkables: THREE.Object3D[] = [];
+  private solidBounds: THREE.Box3[] = [];
   private floorRaycaster = new THREE.Raycaster();
   private remotes = new Map<string, { root: THREE.Group; target: THREE.Vector3; yaw: number; name: THREE.Sprite; limbs: THREE.Mesh[] }>();
   private network: CoopNetwork;
@@ -94,6 +95,7 @@ export class MountainGame {
     mesh.castShadow = false; mesh.receiveShadow = false;
     mesh.userData.climbable = climbable;
     this.scene.add(mesh);
+    this.solidBounds.push(new THREE.Box3().setFromObject(mesh));
     if (climbable) { this.climbables.push(mesh as ClimbSurface); this.walkables.push(mesh); }
     return mesh;
   }
@@ -250,6 +252,23 @@ export class MountainGame {
     }
   }
 
+  private resolveHorizontalCollision() {
+    const radius = 0.36;
+    const feet = this.position.y - 1.7;
+    const head = this.position.y + 0.12;
+    for (const bounds of this.solidBounds) {
+      // Let the downward floor probe handle landing on a block's top face.
+      if (feet >= bounds.max.y - 0.42 || head <= bounds.min.y + 0.04) continue;
+      const overlapX = Math.min(bounds.max.x - (this.position.x - radius), (this.position.x + radius) - bounds.min.x);
+      const overlapZ = Math.min(bounds.max.z - (this.position.z - radius), (this.position.z + radius) - bounds.min.z);
+      if (overlapX <= 0 || overlapZ <= 0) continue;
+      if (overlapX < overlapZ) this.position.x += this.position.x < (bounds.min.x + bounds.max.x) / 2 ? -overlapX : overlapX;
+      else this.position.z += this.position.z < (bounds.min.z + bounds.max.z) / 2 ? -overlapZ : overlapZ;
+      this.velocity.x = 0;
+      this.velocity.z = 0;
+    }
+  }
+
   private update(dt: number) {
     const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
@@ -303,6 +322,7 @@ export class MountainGame {
       }
       this.velocity.y -= 18 * dt;
       this.position.addScaledVector(this.velocity, dt);
+      this.resolveHorizontalCollision();
 
       // Land on the top faces of ledges and checkpoint platforms; falling off still matters.
       this.grounded = false;
