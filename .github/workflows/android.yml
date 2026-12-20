@@ -10,6 +10,15 @@ on:
       - 'icon.svg'
       - 'scripts/**'
       - '.github/workflows/android.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'project.godot'
+      - 'export_presets.cfg'
+      - 'Main.tscn'
+      - 'icon.svg'
+      - 'scripts/**'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 jobs:
