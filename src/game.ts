@@ -74,6 +74,8 @@ export class MountainGame {
   private windGain: GainNode | null = null;
   private mantle: { from: THREE.Vector3; to: THREE.Vector3; elapsed: number; duration: number } | null = null;
   private ridgeCollider: THREE.Mesh | null = null;
+  private ambientParticles: THREE.Points | null = null;
+  private particlePositions: Float32Array | null = null;
 
   constructor(options: GameOptions) {
     this.options = options;
@@ -134,11 +136,29 @@ export class MountainGame {
   }
 
   private buildWorld() {
-    this.scene.background = new THREE.Color(0x9ac5d1);
-    this.scene.fog = new THREE.Fog(0x9ac5d1, 34, 115);
+    const sky = new THREE.Color(0x9fc8d6);
+    this.scene.background = sky;
+    this.scene.fog = new THREE.FogExp2(0xa9cbd2, 0.0095);
     this.scene.add(new THREE.HemisphereLight(0xd9f2ff, 0x4c5140, 2.0));
     this.sun.position.set(-18, 35, 16);
     this.scene.add(this.sun);
+
+    // Partículas leves de vento/neve: uma única geometria reutilizada.
+    const particleCount = 84;
+    this.particlePositions = new Float32Array(particleCount * 3);
+    for (let i = 0; i < particleCount; i++) {
+      this.particlePositions[i * 3] = (Math.random() - 0.5) * 42;
+      this.particlePositions[i * 3 + 1] = 1 + Math.random() * 29;
+      this.particlePositions[i * 3 + 2] = -35 + Math.random() * 52;
+    }
+    const particleGeometry = new THREE.BufferGeometry();
+    particleGeometry.setAttribute('position', new THREE.BufferAttribute(this.particlePositions, 3));
+    const particleMaterial = new THREE.PointsMaterial({
+      color: 0xe8f3ef, size: 0.105, transparent: true, opacity: 0.48,
+      depthWrite: false, sizeAttenuation: true
+    });
+    this.ambientParticles = new THREE.Points(particleGeometry, particleMaterial);
+    this.scene.add(this.ambientParticles);
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), this.material(0x536b4b));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.15; this.scene.add(ground);
@@ -718,6 +738,19 @@ export class MountainGame {
         limb.rotation.x = swing;
         if (index % 2 === 0) limb.rotation.z = (index < 2 ? -1 : 1) * (climbing ? 0.78 : 0.08) * Math.max(0.15, moving);
       });
+    }
+    if (this.particlePositions && this.ambientParticles) {
+      for (let i = 0; i < this.particlePositions.length; i += 3) {
+        this.particlePositions[i] += Math.sin(this.elapsed * 0.32 + i) * dt * 0.12 + dt * 0.16;
+        this.particlePositions[i + 1] -= dt * (0.18 + (i % 5) * 0.012);
+        this.particlePositions[i + 2] += dt * 0.08;
+        if (this.particlePositions[i + 1] < 0.5) {
+          this.particlePositions[i] = (Math.random() - 0.5) * 42;
+          this.particlePositions[i + 1] = 25 + Math.random() * 8;
+          this.particlePositions[i + 2] = -35 + Math.random() * 52;
+        }
+      }
+      (this.ambientParticles.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     }
     this.renderer.render(this.scene, this.camera);
   };
