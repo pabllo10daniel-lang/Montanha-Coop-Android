@@ -176,7 +176,7 @@ export class MountainGame {
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), this.material(0xe7b994));
     head.position.y = 1.52; this.localAvatar.add(head);
     const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.24), this.material(0x42616a));
-    pack.position.set(0, 0.94, 0.28); this.localAvatar.add(pack);
+    pack.position.set(0, 0.94, -0.28); this.localAvatar.add(pack);
     const limbs = this.material(0x344b50);
     for (const side of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.48, 2, 6), limbs);
@@ -473,6 +473,17 @@ export class MountainGame {
     this.frame = requestAnimationFrame(this.animate);
     const dt = Math.min(this.clock.getDelta(), 0.04);
     this.update(dt);
+    if (this.cameraMode === 'third') {
+      const motion = performance.now() * 0.009;
+      const stride = this.climbing ? 0.72 : this.grounded ? 0.38 : 0.12;
+      this.localAvatar.children.forEach((part, index) => {
+        if (index < 3) return;
+        const swing = Math.sin(motion + (index % 2 ? Math.PI : 0)) * stride;
+        part.rotation.x = swing;
+        if (index >= 3 && index % 2 === 0) part.rotation.z = (index < 5 ? -1 : 1) * (this.climbing ? 0.8 : 0.08);
+      });
+      this.localAvatar.rotation.z = this.fallen ? 1.2 : this.climbing ? Math.sin(motion * 1.5) * 0.08 : 0;
+    }
     for (const remote of this.remotes.values()) {
       remote.root.position.lerp(remote.target, Math.min(1, dt * 12));
       remote.root.rotation.y = remote.yaw;
