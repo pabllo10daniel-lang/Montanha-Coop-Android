@@ -60,6 +60,8 @@ export class MountainGame {
   private jumpBuffer = 0;
   private coyoteTimer = 0;
   private grabCandidate = false;
+  private grabGrace = 0;
+  private touchGrabButton: HTMLButtonElement | null = null;
   private elapsed = 0;
   private won = false;
   private touchLookId: number | null = null;
@@ -271,6 +273,7 @@ export class MountainGame {
     stick.addEventListener('pointerup', resetStick);
     stick.addEventListener('pointercancel', resetStick);
     const grab = controls.querySelector('.touch-grab') as HTMLButtonElement;
+    this.touchGrabButton = grab;
     grab.addEventListener('pointerdown', event => { event.preventDefault(); this.touchGrab = true; grab.setPointerCapture(event.pointerId); });
     const releaseGrab = () => { this.touchGrab = false; };
     grab.addEventListener('pointerup', releaseGrab); grab.addEventListener('pointercancel', releaseGrab); grab.addEventListener('lostpointercapture', releaseGrab);
@@ -457,6 +460,9 @@ export class MountainGame {
     if (this.grounded) this.coyoteTimer = 0.13;
     else this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
     this.grabCandidate = Boolean(hit && hit.distance < 2.0);
+    if (wantsGrab) this.grabGrace = 0.28;
+    else this.grabGrace = Math.max(0, this.grabGrace - dt);
+    const holdingEdge = wantsGrab || (this.climbing && this.grabGrace > 0 && Boolean(hit));
     const wallJump = this.jumpBuffer > 0 && this.climbing;
     if (wallJump) {
       this.climbing = false;
@@ -468,7 +474,7 @@ export class MountainGame {
       this.options.onToast('PUXADA! Você venceu a beirada.');
     }
 
-    if (wantsGrab && hit && this.stamina > 1 && !this.jumpQueued) {
+    if (holdingEdge && hit && this.stamina > 1 && !this.jumpQueued) {
       if (!this.climbing) { this.options.onToast('AGARRADO! Puxe para cima.'); this.playTone(240, 0.09); }
       this.climbing = true;
       const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate();
