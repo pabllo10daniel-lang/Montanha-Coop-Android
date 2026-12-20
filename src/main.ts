@@ -39,6 +39,7 @@ playButton.addEventListener('click', () => {
   menu.classList.add('hidden');
   hud.classList.remove('hidden');
   $('hud-room').textContent = room;
+  cameraButton.textContent = 'CÂMERA · 1ª PESSOA';
   game = new MountainGame({
     container: $('game'),
     name: playerName,
@@ -54,15 +55,13 @@ playButton.addEventListener('click', () => {
     },
     onHint: message => $('hint').textContent = message,
     onCheckpoint: message => $('checkpoint').textContent = message,
-    onToast: notify
+    onToast: notify,
+    onCameraMode: mode => cameraButton.textContent = mode === 'third' ? 'CÂMERA · 3ª PESSOA' : 'CÂMERA · 1ª PESSOA'
   });
   game.start();
 });
 
-cameraButton.addEventListener('click', () => {
-  const mode = game?.toggleCamera();
-  cameraButton.textContent = mode === 'third' ? 'CÂMERA · 3ª PESSOA' : 'CÂMERA · 1ª PESSOA';
-});
+cameraButton.addEventListener('click', () => game?.toggleCamera());
 
 leaveButton.addEventListener('click', () => {
   game?.dispose();
