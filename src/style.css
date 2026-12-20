@@ -41,3 +41,33 @@
 
 /* Aviso de fôlego baixo: pulso discreto, sem animação contínua pesada. */
 .stamina.low{border-color:#e58b6b99}.stamina.low .stamina-label b{color:#ff9b7d}.stamina.low .stamina-track div{background:linear-gradient(90deg,#d66d5c,#f0a36f)}
+
+
+/* Ajustes de área segura e telas baixas: preserva espaço para olhar e escalar. */
+@supports (height: 100dvh){
+  html,body,#app{height:100dvh}
+}
+@media (hover:none),(pointer:coarse){
+  .touch-controls{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  .touch-stick{left:calc(14px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:clamp(104px,22vw,126px);height:clamp(104px,22vw,126px)}
+  .touch-actions{right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));gap:10px}
+  .touch-actions button{width:clamp(78px,15vw,90px);height:clamp(48px,10vh,54px);min-height:48px}
+  #leave{right:calc(12px + env(safe-area-inset-right))}
+  #camera-mode{right:calc(12px + env(safe-area-inset-right))}
+  #mute-audio{right:calc(12px + env(safe-area-inset-right))}
+  .stamina{left:calc(14px + env(safe-area-inset-left))}
+}
+@media (hover:none) and (orientation:landscape) and (max-height:520px){
+  .hud-top{top:calc(7px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right))}
+  .expedition-stats{top:56px;left:calc(10px + env(safe-area-inset-left));right:auto}
+  .expedition-stats span{padding:5px 8px;font-size:8px}
+  .stamina{top:94px;bottom:auto;width:112px;padding:8px 10px}
+  .touch-stick{width:100px;height:100px;left:calc(12px + env(safe-area-inset-left));bottom:calc(10px + env(safe-area-inset-bottom))}
+  .touch-stick-knob{width:40px;height:40px;margin:-20px}
+  .touch-actions{right:calc(12px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));gap:8px}
+  .touch-actions button{width:78px;height:46px;min-height:46px;font-size:9px}
+  #camera-mode{top:56px;right:calc(12px + env(safe-area-inset-right));padding:7px 9px}
+  #mute-audio{top:94px;right:calc(12px + env(safe-area-inset-right));padding:7px 9px}
+  #leave{top:10px;right:calc(12px + env(safe-area-inset-right))}
+  .checkpoint{top:58px}
+}
