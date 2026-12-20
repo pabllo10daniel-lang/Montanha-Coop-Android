@@ -6,6 +6,7 @@ config/name="Montanha Coop"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/description="Jogo cooperativo de escalada para Android"
+config/icon="res://icon.svg"
 
 [display]
 window/size/viewport_width=1280
@@ -19,6 +20,3 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.42, 0.68, 0.86, 1)
-
-[application]
-config/icon="res://icon.svg"
