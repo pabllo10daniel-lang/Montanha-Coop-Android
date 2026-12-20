@@ -444,7 +444,15 @@ export class MountainGame {
       const back = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
       const target = this.position.clone().add(new THREE.Vector3(0, -0.45, 0));
       const desired = this.position.clone().addScaledVector(back, 4.2).add(new THREE.Vector3(0, 1.35 + Math.sin(this.pitch) * 1.2, 0));
-      this.camera.position.lerp(desired, Math.min(1, dt * 9));
+      const cameraOffset = desired.clone().sub(target);
+      const cameraDistance = cameraOffset.length();
+      cameraOffset.normalize();
+      this.raycaster.set(target, cameraOffset);
+      this.raycaster.far = cameraDistance;
+      const obstruction = this.raycaster.intersectObjects(this.climbables, false)[0];
+      const safeDistance = obstruction ? Math.max(0.65, obstruction.distance - 0.28) : cameraDistance;
+      const cameraPosition = target.clone().addScaledVector(cameraOffset, safeDistance);
+      this.camera.position.lerp(cameraPosition, Math.min(1, dt * 12));
       this.camera.lookAt(target);
       this.localAvatar.position.set(this.position.x, this.position.y - 1.7, this.position.z);
       this.localAvatar.rotation.y = this.yaw;
