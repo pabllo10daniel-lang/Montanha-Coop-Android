@@ -48,6 +48,11 @@ func _process(delta: float) -> void:
 	stamina_bar.value = player.stamina
 	beacon_label.text = "FARÓIS  %d / %d" % [lit_beacons, beacons.size()]
 	for beacon in beacons:
+		var beacon_flame: MeshInstance3D = beacon.flame
+		beacon_flame.rotation.y += delta * (0.72 if beacon.lit else 0.34)
+		if beacon.lit:
+			var beacon_light: OmniLight3D = beacon.light
+			beacon_light.light_energy = 2.55 + sin(elapsed * 2.4) * 0.28
 		if not beacon.lit and player.global_position.distance_to(beacon.position) < 3.1 and player.is_on_floor():
 			_activate_beacon(beacon)
 	if not victory_shown and lit_beacons == beacons.size() and player.global_position.z < -68.0 and player.global_position.y > 38.0:
