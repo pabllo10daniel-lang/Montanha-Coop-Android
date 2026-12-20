@@ -106,6 +106,7 @@ func _build_world() -> void:
 	_build_distant_peaks()
 	_build_rock_formations()
 	_build_route()
+	_build_climbing_wall()
 	_build_beacons()
 
 func _mountain_height(x: float, z: float) -> float:
@@ -328,6 +329,50 @@ func _build_route() -> void:
 		_add_ledge(p.x, p.y, Vector3(p.z, 0.7, 2.8), Color(0.43, 0.42, 0.37) if i % 2 == 0 else Color(0.52, 0.5, 0.44))
 	_add_ledge(-9.0, -31.0, Vector3(4.5, 0.55, 3.0), Color(0.38, 0.4, 0.37))
 	_add_ledge(9.0, -49.0, Vector3(4.2, 0.55, 3.2), Color(0.42, 0.42, 0.39))
+
+
+func _build_climbing_wall() -> void:
+	# Parede de escalada obrigatória: volume físico, saliências e marcas de rota.
+	var wall_z := -43.0
+	var base_y := _mountain_height(0.0, wall_z) - 0.8
+	var wall_height := 13.5
+	var wall := StaticBody3D.new()
+	wall.name = "Parede de escalada — Garganta do Eco"
+	wall.position = Vector3(0.0, base_y + wall_height * 0.5, wall_z)
+	var rock := MeshInstance3D.new()
+	var slab := BoxMesh.new()
+	slab.size = Vector3(15.0, wall_height, 2.1)
+	rock.mesh = slab
+	rock.material_override = _material(Color(0.25, 0.29, 0.29))
+	wall.add_child(rock)
+	var collision := CollisionShape3D.new()
+	var wall_shape := BoxShape3D.new()
+	wall_shape.size = slab.size
+	collision.shape = wall_shape
+	wall.add_child(collision)
+	add_child(wall)
+	var hold_colors := [Color(0.78, 0.48, 0.25), Color(0.38, 0.61, 0.58), Color(0.66, 0.68, 0.58)]
+	for i in range(18):
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var x := side * (1.15 + float((i * 7) % 5) * 1.05)
+		var y := base_y + 1.0 + float(i) * 0.66
+		var hold := MeshInstance3D.new()
+		var grip := BoxMesh.new()
+		grip.size = Vector3(0.58 + float(i % 3) * 0.12, 0.22, 0.38)
+		hold.mesh = grip
+		hold.position = Vector3(x, y, wall_z + 1.12)
+		hold.rotation.z = float((i % 4) - 2) * 0.09
+		hold.material_override = _material(hold_colors[i % hold_colors.size()])
+		add_child(hold)
+	for crack_index in range(7):
+		var crack := MeshInstance3D.new()
+		var strip := BoxMesh.new()
+		strip.size = Vector3(0.12, 3.0 + float(crack_index % 3), 0.08)
+		crack.mesh = strip
+		crack.position = Vector3(-6.0 + float(crack_index) * 1.8, base_y + 3.8 + float(crack_index % 2) * 1.1, wall_z + 1.09)
+		crack.rotation.z = 0.12 if crack_index % 2 == 0 else -0.16
+		crack.material_override = _material(Color(0.13, 0.17, 0.18))
+		add_child(crack)
 
 func _build_beacons() -> void:
 	for index in range(3):
