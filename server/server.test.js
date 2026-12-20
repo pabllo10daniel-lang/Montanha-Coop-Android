@@ -84,6 +84,14 @@ test('multiplayer enforces four players per room and isolates room rosters', asy
     const full = await waitForMessage(rejected, message => message.type === 'full');
     assert.equal(full.type, 'full');
 
+    clients[0].close();
+    const departed = await waitForMessage(clients[1], message => message.type === 'leave' && message.id === 'Player1');
+    assert.equal(departed.id, 'Player1');
+    const replacement = await connect(port, firstRoom, 'Replacement');
+    clients.push(replacement);
+    const replacementRoster = await waitForMessage(replacement, message => message.type === 'roster');
+    assert.equal(replacementRoster.players.length, 4);
+
     const isolated = await connect(port, 'OTHER-ROOM', 'Solo');
     clients.push(isolated);
     const isolatedRoster = await waitForMessage(isolated, message => message.type === 'roster');
