@@ -59,7 +59,10 @@ playButton.addEventListener('click', () => {
   game.start();
 });
 
-cameraButton.addEventListener('click', () => game?.toggleCamera());
+cameraButton.addEventListener('click', () => {
+  const mode = game?.toggleCamera();
+  cameraButton.textContent = mode === 'third' ? 'CÂMERA · 3ª PESSOA' : 'CÂMERA · 1ª PESSOA';
+});
 
 leaveButton.addEventListener('click', () => {
   game?.dispose();
