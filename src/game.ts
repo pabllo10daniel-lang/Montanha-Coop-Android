@@ -35,6 +35,7 @@ export class MountainGame {
   private grounded = false;
   private checkpoint = new THREE.Vector3(0, 1.7, 9);
   private checkpointReached = false;
+  private summitReached = false;
   private running = false;
   private frame = 0;
   private lastMouseX = 0;
@@ -353,11 +354,17 @@ export class MountainGame {
       }
     }
 
-    if (!this.checkpointReached && this.position.y > 7.8 && this.position.z < -7) {
+    const checkpointDistance = Math.hypot(this.position.x, this.position.z + 9.7);
+    if (!this.checkpointReached && this.grounded && checkpointDistance < 3.0 && this.position.y > 9.0) {
       this.checkpointReached = true;
       this.checkpoint.set(0, 10.3, -9.7);
       this.options.onCheckpoint('CHECKPOINT 01 · MEIO DA MONTANHA');
       this.options.onToast('Checkpoint ativado!');
+    }
+    if (!this.summitReached && this.grounded && this.position.y > 19.5 && this.position.z < -25 && Math.abs(this.position.x) < 3.5) {
+      this.summitReached = true;
+      this.options.onCheckpoint('CUME ALCANÇADO · EXPEDIÇÃO CONCLUÍDA');
+      this.options.onToast('VOCÊ CHEGOU AO CUME! Expedição concluída.');
     }
     this.camera.position.copy(this.position);
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
