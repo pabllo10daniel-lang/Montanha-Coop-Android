@@ -128,6 +128,8 @@ export class MountainGame {
     const ridge = new THREE.Mesh(new THREE.ConeGeometry(16, 31, 7, 5), rock);
     ridge.position.set(0, 14.8, -13); ridge.rotation.y = 0.18; this.scene.add(ridge);
     this.cameraObstacles.push(ridge);
+    // The mountain is real gameplay geometry, not just a backdrop: allow grabbing its faces.
+    this.climbables.push(ridge as ClimbSurface);
 
     const route = [
       [0, 1.0, 3.5, 7, 2, 2.5, 0x77786b],
@@ -331,6 +333,28 @@ export class MountainGame {
 
   private resolveHorizontalCollision() {
     const radius = 0.36;
+    // Radial collision for the low-poly cone ridge. Its Box3 would block the whole
+    // mountain, so use the cone profile and leave the authored ledges accessible.
+    const ridgeCenterX = 0;
+    const ridgeCenterZ = -13;
+    const feetHeight = this.position.y - 1.7;
+    const coneRadius = THREE.MathUtils.clamp((30.3 - feetHeight) / 31 * 16, 0, 16);
+    const dx = this.position.x - ridgeCenterX;
+    const dz = this.position.z - ridgeCenterZ;
+    const radial = Math.hypot(dx, dz);
+    const nearLedge = this.solidBounds.some(bounds =>
+      this.position.x >= bounds.min.x - 1.15 && this.position.x <= bounds.max.x + 1.15 &&
+      this.position.z >= bounds.min.z - 1.15 && this.position.z <= bounds.max.z + 1.15 &&
+      feetHeight >= bounds.min.y - 1.0 && feetHeight <= bounds.max.y + 2.4
+    );
+    if (!nearLedge && coneRadius > 0.5 && radial < coneRadius + radius) {
+      const push = coneRadius + radius - radial;
+      const inv = 1 / Math.max(0.001, radial);
+      this.position.x += dx * inv * push;
+      this.position.z += dz * inv * push;
+      this.velocity.x = 0;
+      this.velocity.z = 0;
+    }
     const feet = this.position.y - 1.7;
     const head = this.position.y + 0.12;
     for (const bounds of this.solidBounds) {
