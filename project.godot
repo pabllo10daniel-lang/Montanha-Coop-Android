@@ -2,10 +2,10 @@
 config_version=5
 
 [application]
-config/name="Montanha Coop"
+config/name="ECO DO PICO"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
-config/description="Jogo cooperativo de escalada para Android"
+config/description="Expedição cooperativa de escalada e sobrevivência para Android"
 config/icon="res://icon.svg"
 
 [display]
