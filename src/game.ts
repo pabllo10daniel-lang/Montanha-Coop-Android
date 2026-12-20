@@ -466,18 +466,53 @@ export class MountainGame {
   }
 
   private createLocalAvatar() {
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.72, 3, 7), this.material(0xd18a4e));
-    body.position.y = 0.86; this.localAvatar.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), this.material(0xe7b994));
-    head.position.y = 1.52; this.localAvatar.add(head);
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.24), this.material(0x42616a));
-    pack.position.set(0, 0.94, -0.28); this.localAvatar.add(pack);
-    const limbs = this.material(0x344b50);
+    // Explorador com silhueta legível: jaqueta, calça, capacete, mochila,
+    // arnês e equipamento de escalada. Geometrias simples para manter o mobile leve.
+    const jacket = this.material(0x2f6870, 0.78);
+    const jacketDark = this.material(0x24474f, 0.84);
+    const skin = this.material(0xd49a73, 0.88);
+    const trousers = this.material(0x35454a, 0.94);
+    const gear = this.material(0xc58b48, 0.76);
+    const packMat = this.material(0x9b563b, 0.86);
+    const metal = new THREE.MeshStandardMaterial({ color: 0xb9c5bd, roughness: 0.45, metalness: 0.48 });
+    const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
+      this.localAvatar.add(mesh); return mesh;
+    };
+
+    const torso = add(new THREE.CapsuleGeometry(0.31, 0.66, 4, 8), jacket, 0, 0.91, 0);
+    torso.rotation.z = -0.025;
+    add(new THREE.SphereGeometry(0.235, 12, 9), skin, 0, 1.53, 0.015);
+    // Capacete de resgate e lanterna frontal.
+    add(new THREE.SphereGeometry(0.265, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), gear, 0, 1.69, 0.015);
+    add(new THREE.BoxGeometry(0.22, 0.055, 0.12), metal, 0, 1.59, 0.205);
+    const lamp = add(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffe4a3, emissive: 0xffb34c, emissiveIntensity: 1.8 }), 0, 1.63, 0.25);
+    lamp.scale.set(1, 0.8, 0.65);
+
+    // Mochila técnica com bolso superior, fivelas e corda enrolada.
+    add(new THREE.BoxGeometry(0.48, 0.59, 0.27), packMat, 0, 0.98, -0.29);
+    add(new THREE.BoxGeometry(0.34, 0.2, 0.29), gear, 0, 1.29, -0.3);
+    add(new THREE.BoxGeometry(0.12, 0.25, 0.035), jacketDark, -0.16, 0.99, -0.435);
+    add(new THREE.BoxGeometry(0.12, 0.25, 0.035), jacketDark, 0.16, 0.99, -0.435);
+    const rope = add(new THREE.TorusGeometry(0.17, 0.035, 5, 12), gear, 0, 0.88, -0.48);
+    rope.rotation.x = Math.PI / 2;
+    // Arnês e mosquetões visíveis no peito/cintura.
+    add(new THREE.TorusGeometry(0.3, 0.035, 5, 14, Math.PI), gear, 0, 0.58, 0.02);
+    add(new THREE.BoxGeometry(0.11, 0.08, 0.06), metal, -0.16, 0.62, 0.18);
+    add(new THREE.BoxGeometry(0.11, 0.08, 0.06), metal, 0.16, 0.62, 0.18);
+
     for (const side of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.48, 2, 6), limbs);
-      leg.position.set(side * 0.15, 0.28, 0); this.localAvatar.add(leg); this.localLegs.push(leg);
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.48, 2, 6), this.material(0xd18a4e));
-      arm.position.set(side * 0.38, 0.98, 0); arm.rotation.z = side * -0.18; this.localAvatar.add(arm); this.localArms.push(arm);
+      const leg = add(new THREE.CapsuleGeometry(0.125, 0.48, 3, 7), trousers, side * 0.15, 0.29, 0);
+      this.localLegs.push(leg);
+      add(new THREE.BoxGeometry(0.22, 0.14, 0.34), jacketDark, side * 0.15, 0.075, 0.055);
+      const arm = add(new THREE.CapsuleGeometry(0.105, 0.49, 3, 7), jacket, side * 0.37, 0.98, 0);
+      arm.rotation.z = side * -0.2;
+      this.localArms.push(arm);
+      add(new THREE.SphereGeometry(0.105, 8, 6), skin, side * 0.38, 0.62, 0.02);
+      // Luva, cotoveleira e faixa refletiva.
+      add(new THREE.SphereGeometry(0.105, 8, 6), jacketDark, side * 0.38, 0.57, 0.02);
+      add(new THREE.TorusGeometry(0.11, 0.018, 4, 8), gear, side * 0.37, 1.02, 0);
     }
     this.localAvatar.visible = false;
     this.scene.add(this.localAvatar);
