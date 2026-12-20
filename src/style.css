@@ -38,3 +38,6 @@
 .timer-option{display:flex!important;align-items:center;gap:9px;margin:16px 0 0!important;color:#c4d0c7!important;font-size:11px!important;letter-spacing:.02em!important;text-transform:none!important;cursor:pointer}
 .panel .timer-option input{appearance:auto;width:16px;height:16px;margin:0;accent-color:#d8a66b;flex:0 0 auto}
 .expedition-stats #timer.hidden{display:none!important}
+
+/* Aviso de fôlego baixo: pulso discreto, sem animação contínua pesada. */
+.stamina.low{border-color:#e58b6b99}.stamina.low .stamina-label b{color:#ff9b7d}.stamina.low .stamina-track div{background:linear-gradient(90deg,#d66d5c,#f0a36f)}
