@@ -35,6 +35,7 @@ export class MountainGame {
   private yaw = 0;
   private pitch = 0;
   private stamina = 100;
+  private sprintBlend = 0;
   private climbing = false;
   private fallen = false;
   private grounded = false;
@@ -767,15 +768,18 @@ export class MountainGame {
         this.playTone(105, 0.09);
       }
       this.climbing = false;
-      const movingFast = wish.lengthSq() > 0.02 && sprinting;
-      if (movingFast) this.stamina = Math.max(0, this.stamina - 10 * dt);
+      const wantsToSprint = wish.lengthSq() > 0.02 && sprinting && this.stamina > 4;
+      // A corrida ganha velocidade progressivamente, em vez de trocar de marcha
+      // instantaneamente. Ao soltar o botão, o personagem desacelera com controle.
+      this.sprintBlend = THREE.MathUtils.damp(this.sprintBlend, wantsToSprint ? 1 : 0, wantsToSprint ? 5.5 : 8.5, dt);
+      if (this.sprintBlend > 0.02) this.stamina = Math.max(0, this.stamina - 10 * this.sprintBlend * dt);
       else if (this.grounded || this.beacons.some(beacon => this.position.distanceTo(beacon.position) < 3.8)) this.stamina = Math.min(100, this.stamina + 23 * dt);
       else this.stamina = Math.min(100, this.stamina + 8 * dt);
       if (!wallJump) {
         // Aceleração separada no chão e no ar: controle responsivo sem sensação de gelo.
         const onGround = this.grounded;
-        const speed = sprinting && this.stamina > 4 ? 8.0 : 6.0;
-        const acceleration = onGround ? 15 : 5.5;
+        const speed = 6.0 + 2.35 * this.sprintBlend;
+        const acceleration = onGround ? 15 + this.sprintBlend * 3 : 5.5 + this.sprintBlend * 1.2;
         const targetX = wish.x * speed;
         const targetZ = wish.z * speed;
         this.velocity.x = THREE.MathUtils.damp(this.velocity.x, targetX, acceleration, dt);
