@@ -22,6 +22,8 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run build
+      - name: Test multiplayer room behavior
+        run: npm run test:server
       - name: Check multiplayer server syntax
         run: node --check server/index.js
       - name: Smoke test multiplayer health endpoint
