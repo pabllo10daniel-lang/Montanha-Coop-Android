@@ -10,4 +10,4 @@
 @media(hover:none),(pointer:coarse){.touch-controls{display:block}.stamina{bottom:158px;left:20px;width:126px}.hint{bottom:12px;max-width:42vw;left:50%;font-size:8px;padding:8px 10px;white-space:normal;text-align:center}#leave{top:68px;right:12px;bottom:auto;padding:8px 12px}.checkpoint{top:62px}}
 
 #camera-mode{position:absolute;right:22px;bottom:25px;transform:translateY(-48px);pointer-events:auto;border:1px solid #ffffff30;border-radius:9px;background:#243b38e8;color:#e6e2d8;padding:10px 13px;font-size:10px;letter-spacing:.08em}
-@media(max-width:600px){#camera-mode{right:12px;top:68px;bottom:auto;transform:none;padding:8px 10px;font-size:9px}}
+@media(max-width:600px){#camera-mode{right:12px;top:112px;bottom:auto;transform:none;padding:8px 10px;font-size:9px}}
