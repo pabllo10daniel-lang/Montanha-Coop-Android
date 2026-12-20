@@ -22,6 +22,7 @@ export class MountainGame {
   private raycaster = new THREE.Raycaster();
   private climbables: ClimbSurface[] = [];
   private walkables: THREE.Object3D[] = [];
+  private cameraObstacles: THREE.Object3D[] = [];
   private solidBounds: THREE.Box3[] = [];
   private floorRaycaster = new THREE.Raycaster();
   private remotes = new Map<string, { root: THREE.Group; target: THREE.Vector3; yaw: number; name: THREE.Sprite; limbs: THREE.Mesh[] }>();
@@ -104,6 +105,7 @@ export class MountainGame {
     mesh.castShadow = false; mesh.receiveShadow = false;
     mesh.userData.climbable = climbable;
     this.scene.add(mesh);
+    this.cameraObstacles.push(mesh);
     this.solidBounds.push(new THREE.Box3().setFromObject(mesh));
     if (climbable) { this.climbables.push(mesh as ClimbSurface); this.walkables.push(mesh); }
     return mesh;
@@ -119,11 +121,13 @@ export class MountainGame {
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), this.material(0x536b4b));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.15; this.scene.add(ground);
     this.walkables.push(ground);
+    this.cameraObstacles.push(ground);
 
     // Broad stepped ridge: visible faces are climbable and arranged as a readable route.
     const rock = this.material(0x77766c);
     const ridge = new THREE.Mesh(new THREE.ConeGeometry(16, 31, 7, 5), rock);
     ridge.position.set(0, 14.8, -13); ridge.rotation.y = 0.18; this.scene.add(ridge);
+    this.cameraObstacles.push(ridge);
 
     const route = [
       [0, 1.0, 3.5, 7, 2, 2.5, 0x77786b],
@@ -152,6 +156,7 @@ export class MountainGame {
     const checkpoint = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 0.45, 12), this.material(0x6f9474));
     checkpoint.position.set(0, 8.6, -9.7); this.scene.add(checkpoint);
     this.walkables.push(checkpoint);
+    this.cameraObstacles.push(checkpoint);
     checkpoint.userData.checkpoint = true;
     const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 8), new THREE.MeshBasicMaterial({ color: 0xffd36b }));
     beacon.position.set(0, 10.5, -9.7); this.scene.add(beacon);
@@ -458,7 +463,7 @@ export class MountainGame {
       cameraOffset.normalize();
       this.raycaster.set(target, cameraOffset);
       this.raycaster.far = cameraDistance;
-      const obstruction = this.raycaster.intersectObjects(this.climbables, false)[0];
+      const obstruction = this.raycaster.intersectObjects(this.cameraObstacles, false)[0];
       const safeDistance = obstruction ? Math.max(0.65, obstruction.distance - 0.28) : cameraDistance;
       const cameraPosition = target.clone().addScaledVector(cameraOffset, safeDistance);
       this.camera.position.lerp(cameraPosition, Math.min(1, dt * 12));
