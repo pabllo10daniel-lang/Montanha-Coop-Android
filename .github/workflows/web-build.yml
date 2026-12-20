@@ -22,3 +22,20 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run build
+      - name: Check multiplayer server syntax
+        run: node --check server/index.js
+      - name: Smoke test multiplayer health endpoint
+        run: |
+          PORT=2567 npm run server > /tmp/montanha-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for attempt in {1..20}; do
+            if curl -fsS http://127.0.0.1:2567/health | grep -q '\"ok\":true'; then
+              echo 'Multiplayer health endpoint is responding.'
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/montanha-server.log
+          echo 'Multiplayer health endpoint did not respond.'
+          exit 1
