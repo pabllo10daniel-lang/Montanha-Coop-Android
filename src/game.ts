@@ -335,21 +335,29 @@ export class MountainGame {
       [-5.0, 9.0, -12.8, 1.8, 1.35, 1.45, 0.31, -0.44, 0.18],
       [4.8, 12.0, -17.3, 1.7, 1.45, 1.35, -0.22, 0.36, -0.28]
     ] as const;
-    for (const [x, y, z, sx, sy, sz, rx, ry, rz] of climbingOutcrops) {
-      const rock = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(1, 0),
-        this.material(0x77786f)
-      );
-      rock.position.set(x, y, z);
-      rock.scale.set(sx, sy, sz);
-      rock.rotation.set(rx, ry, rz);
-      rock.userData.climbable = true;
-      rock.updateMatrixWorld(true);
-      this.scene.add(rock);
-      this.climbables.push(rock as ClimbSurface);
-      this.cameraObstacles.push(rock);
-      this.solidBounds.push(new THREE.Box3().setFromObject(rock));
+    // Os quatro apoios compartilham geometria/material: uma única chamada de desenho.
+    const holdGeometry = new THREE.DodecahedronGeometry(1, 0);
+    const holdMaterial = this.material(0x77786f);
+    const holdInstances = new THREE.InstancedMesh(holdGeometry, holdMaterial, climbingOutcrops.length);
+    const holdDummy = new THREE.Object3D();
+    for (let i = 0; i < climbingOutcrops.length; i++) {
+      const [x, y, z, sx, sy, sz, rx, ry, rz] = climbingOutcrops[i];
+      holdDummy.position.set(x, y, z);
+      holdDummy.scale.set(sx, sy, sz);
+      holdDummy.rotation.set(rx, ry, rz);
+      holdDummy.updateMatrix();
+      holdInstances.setMatrixAt(i, holdDummy.matrix);
+      this.solidBounds.push(new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(x, y, z),
+        new THREE.Vector3(sx * 1.8, sy * 1.8, sz * 1.8)
+      ));
     }
+    holdInstances.instanceMatrix.needsUpdate = true;
+    holdInstances.computeBoundingSphere();
+    holdInstances.userData.climbable = true;
+    this.scene.add(holdInstances);
+    this.climbables.push(holdInstances as unknown as ClimbSurface);
+    this.cameraObstacles.push(holdInstances);
 
     // A few low-poly pines frame the starting area.
     for (const [x,z] of [[-8,5],[8,4],[-11,-8],[11,-13]] as number[][]) {
