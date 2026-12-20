@@ -49,6 +49,8 @@ export class MountainGame {
   private options: GameOptions;
   private lastHint = '';
   private sun = new THREE.DirectionalLight(0xffe5b5, 2.2);
+  private cameraMode: 'first' | 'third' = 'first';
+  private localAvatar = new THREE.Group();
 
   constructor(options: GameOptions) {
     this.options = options;
@@ -66,6 +68,7 @@ export class MountainGame {
       onStatus: options.onStatus
     });
     this.buildWorld();
+    this.createLocalAvatar();
     this.camera.rotation.order = 'YXZ';
     this.resize();
     window.addEventListener('resize', this.resize);
@@ -167,6 +170,31 @@ export class MountainGame {
     flag.position.set(1,22.1,-28.5); this.scene.add(flag);
   }
 
+  private createLocalAvatar() {
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.72, 3, 7), this.material(0xd18a4e));
+    body.position.y = 0.86; this.localAvatar.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), this.material(0xe7b994));
+    head.position.y = 1.52; this.localAvatar.add(head);
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.24), this.material(0x42616a));
+    pack.position.set(0, 0.94, 0.28); this.localAvatar.add(pack);
+    const limbs = this.material(0x344b50);
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.48, 2, 6), limbs);
+      leg.position.set(side * 0.15, 0.28, 0); this.localAvatar.add(leg);
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.48, 2, 6), this.material(0xd18a4e));
+      arm.position.set(side * 0.38, 0.98, 0); arm.rotation.z = side * -0.18; this.localAvatar.add(arm);
+    }
+    this.localAvatar.visible = false;
+    this.scene.add(this.localAvatar);
+  }
+
+  toggleCamera() {
+    this.cameraMode = this.cameraMode === 'first' ? 'third' : 'first';
+    this.localAvatar.visible = this.cameraMode === 'third';
+    this.options.onToast(this.cameraMode === 'third' ? 'Câmera em terceira pessoa' : 'Câmera em primeira pessoa');
+    return this.cameraMode;
+  }
+
   private resize = () => {
     const width = Math.max(1, this.options.container.clientWidth);
     const height = Math.max(1, this.options.container.clientHeight);
@@ -212,7 +240,8 @@ export class MountainGame {
   }
 
   private keyDown = (event: KeyboardEvent) => {
-    if (['KeyW','KeyA','KeyS','KeyD','Space','KeyE','ShiftLeft','ShiftRight'].includes(event.code)) event.preventDefault();
+    if (['KeyW','KeyA','KeyS','KeyD','Space','KeyE','KeyV','ShiftLeft','ShiftRight'].includes(event.code)) event.preventDefault();
+    if (event.code === 'KeyV' && !event.repeat) this.toggleCamera();
     this.keys.add(event.code);
     if (event.code === 'Space' && !event.repeat) this.jumpQueued = true;
   };
@@ -408,8 +437,19 @@ export class MountainGame {
       this.options.onCheckpoint('CUME ALCANÇADO · EXPEDIÇÃO CONCLUÍDA');
       this.options.onToast('VOCÊ CHEGOU AO CUME! Expedição concluída.');
     }
-    this.camera.position.copy(this.position);
-    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    if (this.cameraMode === 'first') {
+      this.camera.position.copy(this.position);
+      this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    } else {
+      const back = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+      const target = this.position.clone().add(new THREE.Vector3(0, -0.45, 0));
+      const desired = this.position.clone().addScaledVector(back, 4.2).add(new THREE.Vector3(0, 1.35 + Math.sin(this.pitch) * 1.2, 0));
+      this.camera.position.lerp(desired, Math.min(1, dt * 9));
+      this.camera.lookAt(target);
+      this.localAvatar.position.set(this.position.x, this.position.y - 1.7, this.position.z);
+      this.localAvatar.rotation.y = this.yaw;
+      this.localAvatar.rotation.z = this.fallen ? 1.2 : 0;
+    }
     this.options.onStamina(this.stamina);
     const hint = this.climbing ? 'AGARRADO · W para subir · solte E para descansar' : hit ? 'E / SHIFT para agarrar a parede' : 'WASD mover · Mouse olhar · E agarrar · Espaço saltar';
     if (hint !== this.lastHint) { this.lastHint = hint; this.options.onHint(hint); }
